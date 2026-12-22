@@ -13,6 +13,7 @@ import {
   mdiInformationOutline,
 } from '@mdi/js';
 import styles from './devices.module.css';
+import AffiliateDisclosure from '@site/src/components/AffiliateDisclosure';
 
 const SECTION_GROUP = {
   GrblSerialDriver: 'Grbl',
@@ -391,6 +392,12 @@ export default function Devices() {
             </div>
           </div>
         </section>
+
+        <div className={styles.section}>
+          <div className={styles.sectionInner}>
+            <AffiliateDisclosure />
+          </div>
+        </div>
 
         {sections.map((section) => (
           <section key={section.groupName} className={styles.section}>

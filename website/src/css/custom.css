@@ -1081,3 +1081,59 @@ html[data-theme='dark'] .theme-doc-sidebar-container .menu__link--active {
   font-weight: 800;
   color: var(--ifm-link-color);
 }
+
+/* Post-download Patreon support pitch (non-blocking, dismissible). */
+.rfSupportPitch {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  max-width: 22rem;
+  padding: 0.9rem 1rem;
+  border-radius: 0.75rem;
+  background: #1a1a2e;
+  color: #fff;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+.rfSupportPitchBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.rfSupportPitchBody a {
+  align-self: flex-start;
+  padding: 0.3rem 0.7rem;
+  border-radius: 0.5rem;
+  background: #ff424d;
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+.rfSupportPitchClose {
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+
+/* Affiliate disclosure block in blog posts. */
+.rfAffiliateDisclosure {
+  margin: 1rem 0;
+  padding: 0.6rem 0.9rem;
+  border-left: 3px solid #e8590c;
+  background: rgba(232, 89, 12, 0.08);
+  font-size: 0.85rem;
+  color: #4a4a5a;
+}
+html[data-theme='dark'] .rfAffiliateDisclosure {
+  color: #c2c2cd;
+  background: rgba(255, 138, 76, 0.12);
+}

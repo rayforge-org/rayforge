@@ -21,6 +21,7 @@ import {
 } from '@mdi/js';
 import { tutorials } from '../data/tutorials';
 import { references } from '../data/references';
+import { shopEntries } from '../data/shop';
 
 function detectOs() {
   if (typeof window === 'undefined') {
@@ -349,6 +350,36 @@ function ReferencesSection() {
   );
 }
 
+
+function ShopTeaser() {
+  return (
+    <section className={styles.shopSection}>
+      <div className={styles.shopInner}>
+        <div className={styles.shopHeader}>
+          <p className={styles.kicker}>Shop</p>
+          <h2 className={styles.shopTitle}>Support Rayforge</h2>
+          <p className={styles.shopSubtitle}>
+            Digital goods and supporter plans from the official Rayforge shop —
+            every purchase helps keep the project free and open source.
+          </p>
+        </div>
+        <div className={styles.shopGrid}>
+          {shopEntries.map((entry) => (
+            <Link key={entry.id} to={entry.href} className={styles.shopCard}>
+              <h3 className={styles.shopCardTitle}>{entry.title}</h3>
+              <p className={styles.shopCardText}>{entry.description}</p>
+              <span className={styles.shopCardCta}>
+                <span>{entry.cta}</span>
+                <Icon path={mdiArrowRight} size={0.65} />
+              </span>
+            </Link>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default function Home() {
   return (
     <Layout
@@ -366,6 +397,8 @@ export default function Home() {
         <FeatureCardsSection />
 
         <TutorialSpotlight />
+
+        <ShopTeaser />
 
         <CommunitySection />
 

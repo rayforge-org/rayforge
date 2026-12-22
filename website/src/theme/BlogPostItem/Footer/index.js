@@ -2,6 +2,7 @@ import React from 'react';
 import Link from '@docusaurus/Link';
 import { translate } from '@docusaurus/Translate';
 import { useBlogPost } from '@docusaurus/plugin-content-blog/client';
+import AffiliateDisclosure from '@site/src/components/AffiliateDisclosure';
 
 function BlogTags({ tags }) {
   const sortedTags = [...tags].sort((left, right) =>
@@ -69,6 +70,7 @@ export default function BlogPostItemFooter(props) {
           </Link>
         </div>
       ) : null}
+      {metadata.frontMatter?.affiliate ? <AffiliateDisclosure /> : null}
       <BlogMetaBar />
     </footer>
   );

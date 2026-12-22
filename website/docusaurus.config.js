@@ -46,6 +46,7 @@ module.exports = {
           routeBasePath: 'docs',
           sidebarPath: require.resolve('./sidebars.js'),
           editUrl: 'https://github.com/rayforge-org/rayforge/tree/main/website/',
+          remarkPlugins: [require('./src/plugins/remark-affiliate')],
         },
         blog: {
           path: 'blog',
@@ -53,6 +54,7 @@ module.exports = {
           blogTitle: 'Rayforge Blog',
           blogDescription: 'News, release notes, tutorials, and tips about Rayforge — free laser cutting and engraving software',
           postsPerPage: 10,
+          remarkPlugins: [require('./src/plugins/remark-affiliate')],
         },
         theme: {
           customCss: require.resolve('./src/css/custom.css'),
@@ -245,6 +247,11 @@ module.exports = {
         {
           to: '/resources/devices',
           label: 'Devices',
+          position: 'left',
+        },
+        {
+          href: '/shop/',
+          label: 'Shop',
           position: 'left',
         },
         {
