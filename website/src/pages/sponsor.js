@@ -209,9 +209,11 @@ const benefits = [
 ];
 
 export default function Sponsor() {
-  const [githubStars, setGithubStars] = useState(null);
-  const [downloads30d, setDownloads30d] = useState(null);
-  const [visitors30d, setVisitors30d] = useState(null);
+  // undefined = still loading, null = fetch failed (fall back to the
+  // last-known estimate), number = live value.
+  const [githubStars, setGithubStars] = useState(undefined);
+  const [downloads30d, setDownloads30d] = useState(undefined);
+  const [visitors30d, setVisitors30d] = useState(undefined);
 
   useEffect(() => {
     fetch('https://api.github.com/repos/rayforge-org/rayforge')
@@ -219,9 +221,11 @@ export default function Sponsor() {
       .then((data) => {
         if (data.stargazers_count) {
           setGithubStars(data.stargazers_count);
+        } else {
+          setGithubStars(null);
         }
       })
-      .catch(() => {});
+      .catch(() => setGithubStars(null));
   }, []);
 
   useEffect(() => {
@@ -235,9 +239,11 @@ export default function Sponsor() {
         );
         if (Number.isFinite(value) && value > 0) {
           setDownloads30d(Math.floor(value));
+        } else {
+          setDownloads30d(null);
         }
       })
-      .catch(() => {});
+      .catch(() => setDownloads30d(null));
   }, []);
 
   useEffect(() => {
@@ -267,9 +273,11 @@ export default function Sponsor() {
       .then((data) => {
         if (Number.isFinite(data?.visitors) && data.visitors > 0) {
           setVisitors30d(data.visitors);
+        } else {
+          setVisitors30d(null);
         }
       })
-      .catch(() => {});
+      .catch(() => setVisitors30d(null));
   }, []);
 
   return (
@@ -376,9 +384,13 @@ export default function Sponsor() {
           <div className={styles.statsGrid}>
             <div className={styles.statItem}>
               <div className={styles.statNumber}>
-                {visitors30d !== null
-                  ? visitors30d.toLocaleString()
-                  : VISITORS_ESTIMATE}
+                {visitors30d === undefined ? (
+                  <span className={styles.statLoading}>…</span>
+                ) : visitors30d !== null ? (
+                  visitors30d.toLocaleString()
+                ) : (
+                  VISITORS_ESTIMATE
+                )}
               </div>
               <div className={styles.statLabel}>
                 {translate({
@@ -389,9 +401,13 @@ export default function Sponsor() {
             </div>
             <div className={styles.statItem}>
               <div className={styles.statNumber}>
-                {downloads30d !== null
-                  ? downloads30d.toLocaleString()
-                  : DOWNLOADS_ESTIMATE}
+                {downloads30d === undefined ? (
+                  <span className={styles.statLoading}>…</span>
+                ) : downloads30d !== null ? (
+                  downloads30d.toLocaleString()
+                ) : (
+                  DOWNLOADS_ESTIMATE
+                )}
               </div>
               <div className={styles.statLabel}>
                 {translate({
@@ -402,7 +418,13 @@ export default function Sponsor() {
             </div>
             <div className={styles.statItem}>
               <div className={styles.statNumber}>
-                {githubStars !== null ? githubStars : '—'}
+                {githubStars === undefined ? (
+                  <span className={styles.statLoading}>…</span>
+                ) : githubStars !== null ? (
+                  githubStars
+                ) : (
+                  '—'
+                )}
               </div>
               <div className={styles.statLabel}>
                 {translate({

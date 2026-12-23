@@ -151,6 +151,21 @@ html[data-theme='dark'] .statsSection {
   color: var(--ifm-font-color-base);
 }
 
+.statLoading {
+  display: inline-block;
+  animation: statPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes statPulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
 html[data-theme='dark'] .statNumber {
   color: var(--ifm-font-color-base);
 }

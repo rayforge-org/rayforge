@@ -317,6 +317,41 @@ def get_pypi_daily(pkg_name):
         return {}
 
 
+def get_pushed_totals():
+    """Read the last pushed downloads_total values from the Pushgateway.
+
+    The upstream sources occasionally report a smaller cumulative total than
+    before (GitHub asset counts can be corrected, pypistats uses a sliding
+    window). A cumulative counter must never decrease, so the push branch
+    clamps new values to the previous ones.
+    """
+    url = f"{PUSHGATEWAY_URL}/metrics"
+    credentials = base64.b64encode(
+        f"{METRICS_API_USER}:{METRICS_API_PASSWORD}".encode()
+    ).decode()
+    req = Request(url)
+    req.add_header("Authorization", f"Basic {credentials}")
+    try:
+        with urlopen(req, timeout=30) as resp:
+            text = resp.read().decode()
+    except (HTTPError, URLError) as e:
+        print(f"Could not read previous Pushgateway values: {e}")
+        return {}
+    totals = {}
+    for line in text.splitlines():
+        if not line.startswith("downloads_total{"):
+            continue
+        if 'source="' not in line:
+            continue
+        source = line.split('source="', 1)[1].split('"', 1)[0]
+        value = line.rsplit(" ", 1)[-1]
+        try:
+            totals[source] = float(value)
+        except ValueError:
+            continue
+    return totals
+
+
 def send_to_pushgateway(metrics):
     """Replace the Pushgateway group with a fresh snapshot.
 
@@ -510,20 +545,43 @@ def main():
         pypi_cumulative = sum(pypi_daily.values())
         print(f"PyPI: {len(pypi_daily)} days, total={pypi_cumulative}")
 
+        previous = get_pushed_totals()
+        clamped = {
+            "github": max(stats["github"]["total"], previous.get("github", 0)),
+            "flathub": max(
+                stats["flathub"]["total"], previous.get("flathub", 0)
+            ),
+            "pypi": max(pypi_cumulative, previous.get("pypi", 0)),
+            "ppa": max(ppa_stats["total"], previous.get("ppa", 0)),
+            "snap": max(snap_stats.get("total", 0), previous.get("snap", 0)),
+        }
+        for src, val in clamped.items():
+            raw = {
+                "github": stats["github"]["total"],
+                "flathub": stats["flathub"]["total"],
+                "pypi": pypi_cumulative,
+                "ppa": ppa_stats["total"],
+                "snap": snap_stats.get("total", 0),
+            }[src]
+            if val > raw:
+                print(
+                    f"Keeping previous {src} total {int(val)} (upstream reported {int(raw)})"
+                )
+
         metrics = [
             {
                 "name": "downloads_total",
-                "value": stats["github"]["total"],
+                "value": clamped["github"],
                 "tags": {"source": "github"},
             },
             {
                 "name": "downloads_total",
-                "value": stats["flathub"]["total"],
+                "value": clamped["flathub"],
                 "tags": {"source": "flathub"},
             },
             {
                 "name": "downloads_total",
-                "value": pypi_cumulative,
+                "value": clamped["pypi"],
                 "tags": {"source": "pypi"},
             },
             {
@@ -574,7 +632,7 @@ def main():
         metrics.append(
             {
                 "name": "downloads_total",
-                "value": ppa_stats["total"],
+                "value": clamped["ppa"],
                 "tags": {"source": "ppa"},
             }
         )
@@ -599,7 +657,7 @@ def main():
         metrics.append(
             {
                 "name": "downloads_total",
-                "value": snap_stats.get("total", 0),
+                "value": clamped["snap"],
                 "tags": {"source": "snap"},
             }
         )
