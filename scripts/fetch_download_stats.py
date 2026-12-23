@@ -13,7 +13,7 @@ Output options:
 - json: Print stats as JSON
 - monthly: Print monthly breakdown
 - file: Write stats to JSON file
-- metrics: Push metrics to VictoriaMetrics via Prometheus remote write
+- push: Push metrics to the Pushgateway (Prometheus text format)
 """
 
 import argparse
@@ -27,7 +27,10 @@ from datetime import UTC, datetime
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-METRICS_URL = os.environ.get("METRICS_URL", "")
+PUSHGATEWAY_URL = os.environ.get(
+    "PUSHGATEWAY_URL", "https://push.barebaric.com"
+).rstrip("/")
+PUSHGATEWAY_JOB = os.environ.get("PUSHGATEWAY_JOB", "rayforge")
 METRICS_API_USER = os.environ.get("METRICS_API_USER", "")
 METRICS_API_PASSWORD = os.environ.get("METRICS_API_PASSWORD", "")
 
@@ -314,76 +317,42 @@ def get_pypi_daily(pkg_name):
         return {}
 
 
-def query_victoriametrics(query):
-    url = f"{METRICS_URL}/api/v1/query?query={query}"
-    credentials = base64.b64encode(
-        f"{METRICS_API_USER}:{METRICS_API_PASSWORD}".encode()
-    ).decode()
-    req = Request(url)
-    req.add_header("Authorization", f"Basic {credentials}")
-    try:
-        with urlopen(req, timeout=30) as resp:
-            data = json.loads(resp.read().decode())
-            results = data.get("data", {}).get("result", [])
-            if results:
-                return float(results[0].get("value", [0, 0])[1])
-    except (HTTPError, URLError) as e:
-        print(f"Failed to query VictoriaMetrics: {e}")
-    return None
+def send_to_pushgateway(metrics):
+    """Replace the Pushgateway group with a fresh snapshot.
 
-
-def query_victoriametrics_labels(query, label):
-    url = f"{METRICS_URL}/api/v1/series?match[]={query}&start=0&end=now"
-    credentials = base64.b64encode(
-        f"{METRICS_API_USER}:{METRICS_API_PASSWORD}".encode()
-    ).decode()
-    req = Request(url)
-    req.add_header("Authorization", f"Basic {credentials}")
-    try:
-        with urlopen(req, timeout=30) as resp:
-            data = json.loads(resp.read().decode())
-            results = data.get("data", [])
-            return {r.get(label, "") for r in results if label in r}
-    except (HTTPError, URLError) as e:
-        print(f"Failed to query VictoriaMetrics labels: {e}")
-    return set()
-
-
-def send_to_victoriametrics(metrics):
+    Uses PUT (not POST) so metrics that disappeared (e.g. a removed
+    version) do not linger in the group.
+    """
     lines = []
     for metric in metrics:
         name = metric["name"]
         value = metric["value"]
-        if value == 0:
-            continue
         tags = metric.get("tags", {})
-
         tags_str = ",".join(f'{k}="{v}"' for k, v in tags.items())
         if tags_str:
             tags_str = "{" + tags_str + "}"
-
         lines.append(f"{name}{tags_str} {value}")
 
-    url = f"{METRICS_URL}/api/v1/import/prometheus"
-    data = "\n".join(lines).encode()
+    url = f"{PUSHGATEWAY_URL}/metrics/job/{PUSHGATEWAY_JOB}"
+    data = ("\n".join(lines) + "\n").encode()
 
     credentials = base64.b64encode(
         f"{METRICS_API_USER}:{METRICS_API_PASSWORD}".encode()
     ).decode()
 
-    req = Request(url, data=data, method="POST")
-    req.add_header("Content-Type", "text/plain")
+    req = Request(url, data=data, method="PUT")
+    req.add_header("Content-Type", "text/plain; version=0.0.4")
     req.add_header("Authorization", f"Basic {credentials}")
 
     try:
         with urlopen(req, timeout=30):
             return len(lines)
     except HTTPError as e:
-        print(f"Failed to send to VictoriaMetrics: {e}")
+        print(f"Failed to push to Pushgateway: {e}")
         print(f"Response: {e.read().decode()}")
         return 0
     except URLError as e:
-        print(f"Failed to send to VictoriaMetrics: {e}")
+        print(f"Failed to push to Pushgateway: {e}")
         return 0
 
 
@@ -398,7 +367,7 @@ def main():
     parser.add_argument("--ppa-name", default="rayforge")
     parser.add_argument(
         "--output",
-        choices=["json", "monthly", "file", "metrics"],
+        choices=["json", "monthly", "file", "push"],
         default="json",
     )
     parser.add_argument(
@@ -530,32 +499,16 @@ def main():
         print(f"Stats written to {args.output_file}")
         return 0
 
-    if args.output == "metrics":
-        if not METRICS_URL or not METRICS_API_USER or not METRICS_API_PASSWORD:
+    if args.output == "push":
+        if not METRICS_API_USER or not METRICS_API_PASSWORD:
             print(
-                "Error: METRICS_URL, METRICS_API_USER, and "
-                "METRICS_API_PASSWORD must be set"
+                "Error: METRICS_API_USER and METRICS_API_PASSWORD must be set"
             )
             return 1
 
         pypi_daily = get_pypi_daily(args.pypi_package)
-        existing_dates = query_victoriametrics_labels(
-            'downloads_daily{source="pypi"}', "date"
-        )
-        new_dates = set(pypi_daily.keys()) - existing_dates
-        new_downloads = sum(pypi_daily[d] for d in new_dates)
-
-        stored_pypi_total = query_victoriametrics(
-            'sum(downloads_daily{source="pypi"})'
-        )
-        stored_pypi_total = int(stored_pypi_total) if stored_pypi_total else 0
-        pypi_cumulative = stored_pypi_total + new_downloads
-
-        print(
-            f"PyPI: {len(existing_dates)} existing dates, "
-            f"{len(new_dates)} new, +{new_downloads} downloads, "
-            f"total={pypi_cumulative}"
-        )
+        pypi_cumulative = sum(pypi_daily.values())
+        print(f"PyPI: {len(pypi_daily)} days, total={pypi_cumulative}")
 
         metrics = [
             {
@@ -609,12 +562,12 @@ def main():
                 }
             )
 
-        for date in new_dates:
+        for date, count in pypi_daily.items():
             metrics.append(
                 {
-                    "name": "downloads_daily",
-                    "value": pypi_daily[date],
-                    "tags": {"source": "pypi", "date": date},
+                    "name": "downloads_pypi_daily",
+                    "value": count,
+                    "tags": {"date": date},
                 }
             )
 
@@ -669,12 +622,19 @@ def main():
                 }
             )
 
-        sent = send_to_victoriametrics(metrics)
+        metrics.append(
+            {
+                "name": "downloads_checked_timestamp_seconds",
+                "value": int(datetime.now(UTC).timestamp()),
+            }
+        )
+
+        sent = send_to_pushgateway(metrics)
         if sent:
-            print(f"Successfully sent {sent} metrics to VictoriaMetrics")
+            print(f"Successfully pushed {sent} metrics to Pushgateway")
             return 0
         else:
-            print("Failed to send metrics to VictoriaMetrics")
+            print("Failed to push metrics to Pushgateway")
             return 1
 
     print(json.dumps(stats, indent=2))

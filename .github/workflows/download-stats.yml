@@ -16,13 +16,13 @@ jobs:
       - name: Install snapcraft
         run: sudo snap install snapcraft --classic
 
-      - name: Fetch and push stats to VictoriaMetrics
+      - name: Fetch and push stats to Pushgateway
         env:
           SNAPCRAFT_STORE_CREDENTIALS: /tmp/snapcraft-creds.txt
-          METRICS_URL: ${{ secrets.METRICS_URL }}
+          PUSHGATEWAY_URL: https://push.barebaric.com
           METRICS_API_USER: ${{ secrets.METRICS_API_USER }}
           METRICS_API_PASSWORD: ${{ secrets.METRICS_API_PASSWORD }}
         run: |
           echo "${{ secrets.STORE_LOGIN }}" > /tmp/snapcraft-creds.txt
-          python3 scripts/fetch_download_stats.py --output metrics
+          python3 scripts/fetch_download_stats.py --output push
           rm -f /tmp/snapcraft-creds.txt
