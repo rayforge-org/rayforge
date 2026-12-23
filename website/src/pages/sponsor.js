@@ -34,7 +34,7 @@ import styles from './sponsor.module.css';
 const DOWNLOADS_EXPR =
   'sum(last_over_time(downloads_total{source!="pypi"}[30d]) - '
   + 'first_over_time(downloads_total{source!="pypi"}[30d])) + '
-  + 'scalar(max_over_time(downloads_recent{source="pypi",period="30d"}[7d]))';
+  + 'scalar(last_over_time(downloads_recent{source="pypi",period="30d"}[7d]))';
 const DOWNLOADS_ESTIMATE = '9,000+';
 const DOWNLOADS_URL =
   'https://metrics.barebaric.com/api/v1/query?query='
