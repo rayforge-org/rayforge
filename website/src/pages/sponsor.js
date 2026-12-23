@@ -23,14 +23,22 @@ import {
 } from '@mdi/js';
 import styles from './sponsor.module.css';
 
-// Last-known values (22 Dec 2026), shown only when the live endpoint cannot
+// Last-known values (23 Dec 2026), shown only when the live endpoint cannot
 // be reached from the browser.
-// Downloads: must stay consistent with the query pinned in the traefik-swarm
-// repository, which serves this exact expression without authentication.
-const DOWNLOADS_ESTIMATE = '16,000+';
+// Downloads: must stay consistent with the query pinned in the edge
+// Prometheus route (fleet-edge/services/prometheus/40-ingressroute.yaml),
+// which serves this exact expression without authentication. Counters are
+// monotonic except PyPI's total, which pypistats computes over a sliding
+// 180-day window (so increase() over-counts its dips); use the delta for the
+// stable sources and the reported 30-day recent value for PyPI.
+const DOWNLOADS_EXPR =
+  'sum(last_over_time(downloads_total{source!="pypi"}[30d]) - '
+  + 'first_over_time(downloads_total{source!="pypi"}[30d])) + '
+  + 'scalar(max_over_time(downloads_recent{source="pypi",period="30d"}[7d]))';
+const DOWNLOADS_ESTIMATE = '9,000+';
 const DOWNLOADS_URL =
   'https://metrics.barebaric.com/api/v1/query?query='
-  + encodeURIComponent('sum(increase(downloads_total[30d]))');
+  + encodeURIComponent(DOWNLOADS_EXPR);
 
 // Visitors (last 30 days) from Umami. The share slug is a public, read-only
 // share of the rayforge.org website limited to the overview; /api/share/<slug>
