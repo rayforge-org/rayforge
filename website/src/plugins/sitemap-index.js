@@ -5,6 +5,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 module.exports = function sitemapIndexPlugin() {
   return {
     name: 'sitemap-index',
@@ -14,7 +16,13 @@ module.exports = function sitemapIndexPlugin() {
         return;
       }
       const pagesSitemap = path.join(outDir, 'sitemap.xml');
+      // Docusaurus runs plugin postBuild hooks in parallel, so the sitemap
+      // plugin may not have written its file yet. Wait briefly for it.
+      for (let i = 0; i < 300 && !fs.existsSync(pagesSitemap); i += 1) {
+        await sleep(100);
+      }
       if (!fs.existsSync(pagesSitemap)) {
+        console.warn('[sitemap-index] build/sitemap.xml never appeared; skipping');
         return;
       }
       fs.renameSync(pagesSitemap, path.join(outDir, 'sitemap-pages.xml'));
