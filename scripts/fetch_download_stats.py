@@ -317,13 +317,18 @@ def get_pypi_daily(pkg_name):
         return {}
 
 
-def get_pushed_totals():
-    """Read the last pushed downloads_total values from the Pushgateway.
+def get_pushed_state():
+    """Read the last pushed values from the Pushgateway.
+
+    Returns (totals, pypi_daily): the last cumulative downloads_total per
+    source and the stored per-date PyPI daily downloads.
 
     The upstream sources occasionally report a smaller cumulative total than
-    before (GitHub asset counts can be corrected, pypistats uses a sliding
-    window). A cumulative counter must never decrease, so the push branch
-    clamps new values to the previous ones.
+    before (GitHub asset counts can be corrected, PPA counts can dip). A
+    cumulative counter must never decrease, so the push branch clamps those
+    new values to the previous ones. PyPI is different: pypistats only
+    exposes a sliding ~180-day window, so its total is accumulated from the
+    per-date pypi_daily_downloads series kept in the Pushgateway instead.
     """
     url = f"{PUSHGATEWAY_URL}/metrics"
     credentials = base64.b64encode(
@@ -336,20 +341,25 @@ def get_pushed_totals():
             text = resp.read().decode()
     except (HTTPError, URLError) as e:
         print(f"Could not read previous Pushgateway values: {e}")
-        return {}
+        return {}, {}
     totals = {}
+    pypi_daily = {}
     for line in text.splitlines():
-        if not line.startswith("downloads_total{"):
-            continue
-        if 'source="' not in line:
-            continue
-        source = line.split('source="', 1)[1].split('"', 1)[0]
-        value = line.rsplit(" ", 1)[-1]
-        try:
-            totals[source] = float(value)
-        except ValueError:
-            continue
-    return totals
+        if line.startswith("downloads_total{") and 'source="' in line:
+            source = line.split('source="', 1)[1].split('"', 1)[0]
+            value = line.rsplit(" ", 1)[-1]
+            try:
+                totals[source] = float(value)
+            except ValueError:
+                continue
+        elif line.startswith("pypi_daily_downloads{") and 'date="' in line:
+            date = line.split('date="', 1)[1].split('"', 1)[0]
+            value = line.rsplit(" ", 1)[-1]
+            try:
+                pypi_daily[date] = max(pypi_daily.get(date, 0.0), float(value))
+            except ValueError:
+                continue
+    return totals, pypi_daily
 
 
 def send_to_pushgateway(metrics):
@@ -542,30 +552,47 @@ def main():
             return 1
 
         pypi_daily = get_pypi_daily(args.pypi_package)
-        pypi_cumulative = sum(pypi_daily.values())
-        print(f"PyPI: {len(pypi_daily)} days, total={pypi_cumulative}")
+        previous, stored_pypi_daily = get_pushed_state()
+        # Merge the sliding pypistats window into the accumulated history:
+        # dates that were already stored keep their previous (max) value;
+        # only genuinely new dates are added. Day counts are final once
+        # reported, so never let a later smaller revision reduce them.
+        # The Pushgateway holds the accumulated per-date history (seeded once
+        # out-of-band from the old VictoriaMetrics data); only new or revised
+        # dates from the current pypistats window are merged in.
+        pypi_daily_all = dict(stored_pypi_daily)
+        new_dates = 0
+        for date, count in pypi_daily.items():
+            if date not in pypi_daily_all:
+                new_dates += 1
+            pypi_daily_all[date] = max(pypi_daily_all.get(date, 0), count)
+        pypi_cumulative = sum(pypi_daily_all.values())
+        print(
+            f"PyPI: {len(pypi_daily)} days in window, "
+            f"{len(pypi_daily_all)} days accumulated, "
+            f"{new_dates} new days, total={pypi_cumulative}"
+        )
 
-        previous = get_pushed_totals()
         clamped = {
             "github": max(stats["github"]["total"], previous.get("github", 0)),
             "flathub": max(
                 stats["flathub"]["total"], previous.get("flathub", 0)
             ),
-            "pypi": max(pypi_cumulative, previous.get("pypi", 0)),
+            "pypi": pypi_cumulative,
             "ppa": max(ppa_stats["total"], previous.get("ppa", 0)),
             "snap": max(snap_stats.get("total", 0), previous.get("snap", 0)),
         }
-        for src, val in clamped.items():
+        for src in ("github", "flathub", "ppa", "snap"):
             raw = {
                 "github": stats["github"]["total"],
                 "flathub": stats["flathub"]["total"],
-                "pypi": pypi_cumulative,
                 "ppa": ppa_stats["total"],
                 "snap": snap_stats.get("total", 0),
             }[src]
-            if val > raw:
+            if clamped[src] > raw:
                 print(
-                    f"Keeping previous {src} total {int(val)} (upstream reported {int(raw)})"
+                    f"Keeping previous {src} total {int(clamped[src])} "
+                    f"(upstream reported {int(raw)})"
                 )
 
         metrics = [
@@ -617,6 +644,16 @@ def main():
                     "name": "downloads_by_month",
                     "value": count,
                     "tags": {"source": "pypi", "month": month},
+                }
+            )
+
+        # Accumulated per-date PyPI history (state for pypi_cumulative).
+        for date, count in sorted(pypi_daily_all.items()):
+            metrics.append(
+                {
+                    "name": "pypi_daily_downloads",
+                    "value": count,
+                    "tags": {"date": date},
                 }
             )
 
