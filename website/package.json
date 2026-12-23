@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "start": "docusaurus start",
-    "build": "docusaurus build && node scripts/postbuild-sitemap-index.mjs",
+    "build": "docusaurus build",
     "serve": "docusaurus serve"
   },
   "dependencies": {

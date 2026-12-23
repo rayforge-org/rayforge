@@ -70,6 +70,7 @@ module.exports = {
   ],
 
   plugins: [
+    require('./src/plugins/sitemap-index'),
     [
       require.resolve("@easyops-cn/docusaurus-search-local"),
       {
@@ -250,7 +251,7 @@ module.exports = {
           position: 'left',
         },
         {
-          href: '/shop/',
+          href: 'https://rayforge.org/shop/',
           label: 'Shop',
           position: 'left',
         },
