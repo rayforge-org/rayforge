@@ -304,11 +304,10 @@ class TestDXFImporter:
         assert inches_workpiece is not None
         assert inches_workpiece.size == pytest.approx((25.4, 25.4))
 
-    def test_unitless_file_without_header_is_metres(self, tmp_path):
-        """A drawing that omits the HEADER section entirely carries no
-        unit information, and such exports are conventionally in metres.
-        Reading them as millimetres shrinks them by a factor of a
-        thousand."""
+    def test_unitless_file_without_header_is_millimetres(self, tmp_path):
+        """A drawing with no HEADER section states no unit either, and
+        laser-cutting drawings are conventionally in millimetres, so it
+        imports 1:1 instead of being blown up a thousandfold."""
         path = tmp_path / "noheader.dxf"
         path.write_text(
             "  0\nSECTION\n  2\nENTITIES\n"
@@ -319,11 +318,11 @@ class TestDXFImporter:
 
         manifest = DxfImporter(path.read_bytes(), path).scan()
 
-        assert manifest.natural_size_mm == pytest.approx((100.0, 0.0))
+        assert manifest.natural_size_mm == pytest.approx((0.1, 0.0))
 
-    def test_header_without_insunits_is_native_units(self, tmp_path):
+    def test_header_without_insunits_is_millimetres(self, tmp_path):
         """A file with a HEADER section but no $INSUNITS is read as
-        written, not rescaled."""
+        millimetres, like a file without a header."""
         path = tmp_path / "nounits.dxf"
         path.write_text(
             "  0\nSECTION\n  2\nHEADER\n  9\n$ACADVER\n  1\nAC1015\n"
