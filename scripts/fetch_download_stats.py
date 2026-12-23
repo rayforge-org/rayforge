@@ -562,15 +562,6 @@ def main():
                 }
             )
 
-        for date, count in pypi_daily.items():
-            metrics.append(
-                {
-                    "name": "downloads_pypi_daily",
-                    "value": count,
-                    "tags": {"date": date},
-                }
-            )
-
         for version, count in stats["github"].get("by_version", {}).items():
             metrics.append(
                 {
