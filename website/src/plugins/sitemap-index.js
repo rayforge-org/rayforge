@@ -1,6 +1,6 @@
 // Docusaurus post-build plugin: replace the root build/sitemap.xml with a
 // sitemap index pointing at the Docusaurus page sitemap (renamed to
-// sitemap-pages.xml) and the shop sitemap at /shop/sitemap.xml.
+// sitemap-pages.xml).
 // Locale builds (build/<locale>) keep their own sitemap.xml untouched.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -30,9 +30,6 @@ module.exports = function sitemapIndexPlugin() {
 <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <sitemap>
     <loc>https://rayforge.org/sitemap-pages.xml</loc>
-  </sitemap>
-  <sitemap>
-    <loc>https://rayforge.org/shop/sitemap.xml</loc>
   </sitemap>
 </sitemapindex>
 `;

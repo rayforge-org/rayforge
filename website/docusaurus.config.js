@@ -251,11 +251,6 @@ module.exports = {
           position: 'left',
         },
         {
-          href: 'https://rayforge.org/shop/',
-          label: 'Shop',
-          position: 'left',
-        },
-        {
           type: 'docSidebar',
           sidebarId: 'developerSidebar',
           position: 'left',
