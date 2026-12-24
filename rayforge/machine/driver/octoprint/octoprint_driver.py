@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import raygeo.driver.octoprint
 from raygeo.driver.core.discovery.spec import DiscoverySpec, MdnsRecognizer
+from raygeo.ops.axis import Axis
 
 from ....context import RayforgeContext
 from ....core.varset import (
@@ -67,12 +68,13 @@ class OctoPrintDriver(NativeDriver):
 
     NATIVE = raygeo.driver.octoprint.OctoPrintDriver
 
-    label = _("OctoPrint")
-    subtitle = _("Submit G-code to an OctoPrint server")
+    label = "OctoPrint"
+    subtitle = "Submit G-code to an OctoPrint server"
     supports_settings = False
     reports_granular_progress = False
     uses_gcode = True
     supports_probing = True
+    supports_positionless_zero = True
     # Advertised by OctoPrint's discovery plugin; used for network
     # device discovery. The TXT record's ``path`` key (the URL
     # prefix the server is mounted under, e.g. ``/`` or
@@ -90,7 +92,7 @@ class OctoPrintDriver(NativeDriver):
         host = cast(str, kwargs.get("host", ""))
         if host and not is_valid_hostname_or_ip(host):
             raise DriverPrecheckError(
-                _("Invalid hostname or IP address: '{host}'").format(host=host)
+                "Invalid hostname or IP address: '{host}'".format(host=host)
             )
 
     @classmethod
@@ -135,47 +137,66 @@ class OctoPrintDriver(NativeDriver):
             vars=[
                 HostnameVar(
                     key="host",
-                    label=_("Hostname or IP address"),
-                    description=_(
-                        "IP address or hostname of the OctoPrint server"
-                    ),
+                    label="Hostname or IP address",
+                    description="IP address or hostname of the OctoPrint server",
                 ),
                 PortVar(
                     key="port",
-                    label=_("Port"),
-                    description=_("HTTP port of the OctoPrint server"),
+                    label="Port",
+                    description="HTTP port of the OctoPrint server",
                     default=80,
                 ),
                 Var(
                     key="path",
-                    label=_("Path"),
-                    description=_(
-                        "URL prefix the OctoPrint server is mounted "
-                        'under (discovered automatically; usually "/").'
-                    ),
+                    label="Path",
+                    description="URL prefix the OctoPrint server is mounted "
+                    'under (discovered automatically; usually "/").',
                     var_type=str,
                     default="/",
                 ),
                 AppKeyVar(
                     key="api_key",
-                    label=_("API Key"),
+                    label="API Key",
                     app_name="RayForge",
                     probe_url="http://{host}:{port}/plugin/appkeys/probe",
                     request_url="http://{host}:{port}/plugin/appkeys/request",
                     poll_url="http://{host}:{port}"
                     "/plugin/appkeys/request"
                     "/{{app_token}}",
-                    description=_(
-                        "Enter an API key manually or click "
-                        "'Request Access' to obtain one via "
-                        "OctoPrint's Application Keys plugin."
-                    ),
+                    description="Enter an API key manually or click "
+                    "'Request Access' to obtain one via "
+                    "OctoPrint's Application Keys plugin.",
                 ),
             ]
         )
 
     def get_setting_vars(self) -> list["VarSet"]:
         return []
+
+    async def set_work_origin_here_without_position(
+        self, axes: Axis
+    ) -> None:
+        """Zero the given axes at the current position with G92."""
+        axes &= self._machine.available_axes
+        if not axes:
+            return
+        if self._machine.pointer_alignment_enabled:
+            pointer_dx, pointer_dy = self._machine.get_pointer_offset()
+        else:
+            pointer_dx = pointer_dy = 0.0
+        values = {
+            Axis.X: -pointer_dx,
+            Axis.Y: -pointer_dy,
+            Axis.Z: 0.0,
+        }
+        words = []
+        for axis in (Axis.X, Axis.Y, Axis.Z):
+            if axes & axis:
+                value = self._to_machine_length(values[axis])
+                if value == 0:
+                    value = 0.0
+                words.append(f"{axis.name}{value:g}")
+        await self.execute_interactive_command("G92 " + " ".join(words))
 
     async def clear_alarm(self) -> None:
         """OctoPrint resets a firmware alarm with M999."""
@@ -200,17 +221,15 @@ class OctoPrintDriver(NativeDriver):
         host = cast(str, kwargs.get("host", ""))
         port = cast(int, kwargs.get("port", 80))
         if not host:
-            raise DriverSetupError(_("Hostname must be configured."))
+            raise DriverSetupError("Hostname must be configured.")
 
         raw_key = kwargs.get("api_key", "")
         api_key = _extract_api_key(str(raw_key) if raw_key else "")
         if not api_key:
             raise DriverSetupError(
-                _(
-                    "API key must be configured. Use the "
-                    "'Request Access' button or enter an API "
-                    "key manually."
-                )
+                "API key must be configured. Use the "
+                "'Request Access' button or enter an API "
+                "key manually."
             )
 
         return {
