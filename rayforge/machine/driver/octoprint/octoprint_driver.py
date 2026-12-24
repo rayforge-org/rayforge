@@ -68,8 +68,8 @@ class OctoPrintDriver(NativeDriver):
 
     NATIVE = raygeo.driver.octoprint.OctoPrintDriver
 
-    label = "OctoPrint"
-    subtitle = "Submit G-code to an OctoPrint server"
+    label = _("OctoPrint")
+    subtitle = _("Submit G-code to an OctoPrint server")
     supports_settings = False
     reports_granular_progress = False
     uses_gcode = True
@@ -92,7 +92,7 @@ class OctoPrintDriver(NativeDriver):
         host = cast(str, kwargs.get("host", ""))
         if host and not is_valid_hostname_or_ip(host):
             raise DriverPrecheckError(
-                "Invalid hostname or IP address: '{host}'".format(host=host)
+                _("Invalid hostname or IP address: '{host}'").format(host=host)
             )
 
     @classmethod
