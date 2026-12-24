@@ -17,6 +17,7 @@ from ..driver.driver import (
     Driver,
     DriverPrecheckError,
     DriverSetupError,
+    is_position_known,
 )
 from ..driver.dummy import NoDeviceDriver
 from ..transport import TransportStatus
@@ -600,8 +601,22 @@ class MachineController:
             )
             return
 
+        # Mask out axes the machine does not have (e.g. Z on a 2-axis
+        # laser) so we never set a Z origin for a no-Z machine.
+        axes &= self.machine.available_axes
+        if not axes:
+            return
+
         m_pos = self.machine.device_state.machine_pos
-        if any(v is None for v in m_pos):
+        if not is_position_known(axes, m_pos):
+            if (
+                slot == self.machine.active_wcs
+                and self.driver.supports_positionless_zero
+            ):
+                await self.driver.set_work_origin_here_without_position(
+                    axes
+                )
+                return
             logger.warning("Cannot set work origin: Unknown machine position.")
             return
 
@@ -619,9 +634,6 @@ class MachineController:
         else:
             pointer_dx = pointer_dy = 0.0
 
-        # Mask out axes the machine does not have (e.g. Z on a 2-axis
-        # laser) so we never set a Z origin for a no-Z machine.
-        axes &= self.machine.available_axes
         if axes & Axis.X and m_pos[0] is not None:
             new_x = m_pos[0] + pointer_dx
         if axes & Axis.Y and m_pos[1] is not None:
