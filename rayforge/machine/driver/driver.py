@@ -159,9 +159,8 @@ MOVE_TO_SPEED_MM_MIN = 1500  # Fixed speed for absolute move commands
 def is_position_known(axes: Axis, pos: Pos) -> bool:
     """Whether *pos* reports a value for every axis in *axes*."""
     for index, axis in enumerate((Axis.X, Axis.Y, Axis.Z)):
-        if axes & axis:
-            if index >= len(pos) or pos[index] is None:
-                return False
+        if axes & axis and (index >= len(pos) or pos[index] is None):
+            return False
     return True
 
 
@@ -944,9 +943,7 @@ class Driver(ABC):
         omitted from the emitted command.
         """
 
-    async def set_work_origin_here_without_position(
-        self, axes: Axis
-    ) -> None:
+    async def set_work_origin_here_without_position(self, axes: Axis) -> None:
         """
         Sets the work origin for *axes* at the current position without
         knowing the machine coordinates.
