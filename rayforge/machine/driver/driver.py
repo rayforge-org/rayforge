@@ -156,6 +156,15 @@ Pos = tuple[float | None, ...]  # x, y, z[, a] in mm
 MOVE_TO_SPEED_MM_MIN = 1500  # Fixed speed for absolute move commands
 
 
+def is_position_known(axes: Axis, pos: Pos) -> bool:
+    """Whether *pos* reports a value for every axis in *axes*."""
+    for index, axis in enumerate((Axis.X, Axis.Y, Axis.Z)):
+        if axes & axis:
+            if index >= len(pos) or pos[index] is None:
+                return False
+    return True
+
+
 @dataclass
 class DeviceState:
     """Represents the complete state of a device at a moment in time."""
@@ -307,6 +316,9 @@ class Driver(ABC):
     # Depths") depth mode, which requires emitting per-level tool
     # passes. Drivers without it exclude the mode from raster steps.
     supports_multi_depth_raster: ClassVar[bool] = True
+    # When True, the driver can zero axes at the current position
+    # without knowing the machine coordinates.
+    supports_positionless_zero: ClassVar[bool] = False
     # Everything the driver declares about discoverability: what its
     # devices look like on the wire and on the network, composed of
     # per-channel recognizers. When set, the driver participates in
@@ -931,6 +943,18 @@ class Driver(ABC):
         When *z* is ``None`` (a no-Z machine), the Z component is
         omitted from the emitted command.
         """
+
+    async def set_work_origin_here_without_position(
+        self, axes: Axis
+    ) -> None:
+        """
+        Sets the work origin for *axes* at the current position without
+        knowing the machine coordinates.
+
+        Only called for drivers that set
+        :attr:`supports_positionless_zero`.
+        """
+        raise NotImplementedError
 
     @abstractmethod
     async def read_wcs_offsets(self) -> dict[str, Pos]:
