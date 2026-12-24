@@ -15,7 +15,7 @@ from raygeo.ops.axis import Axis
 
 from ...context import get_context
 from ...machine.cmd import MachineCmd
-from ...machine.driver.driver import DeviceStatus
+from ...machine.driver.driver import DeviceStatus, is_position_known
 from ...machine.models.machine import JogDirection, Machine
 from ...shared.tasker import task_mgr
 from ...shared.units.formatter import get_preferred_unit
@@ -316,6 +316,9 @@ class ShopControlPanel(Gtk.Box):
         is_active = machine.is_connected() or machine.is_driverless
         is_mcs = machine.active_wcs == machine.machine_space_wcs
         can_zero = is_active and not is_mcs
+        positionless = (
+            is_active and machine.driver.supports_positionless_zero
+        )
 
         m_pos = machine.device_state.machine_pos
         offset = machine.get_active_wcs_offset()
@@ -327,7 +330,26 @@ class ShopControlPanel(Gtk.Box):
             else:
                 pos = raw if is_mcs else raw - offset[i]
                 value.set_label(f"{pos:.3f}")
-            self._axis_zero_btns[axis].set_sensitive(can_zero)
+            zero_ok = can_zero and (
+                positionless or is_position_known(axis, m_pos)
+            )
+            self._axis_zero_btns[axis].set_sensitive(zero_ok)
+            if zero_ok:
+                tip = _(
+                    "Set current {axis} position as 0 for active WCS"
+                ).format(axis=_AXIS_NAMES[axis])
+            elif is_mcs:
+                tip = _(
+                    "Offsets cannot be set in Machine Coordinate Mode "
+                    "({wcs})"
+                ).format(wcs=machine.machine_space_wcs_display_name)
+            elif not is_active:
+                tip = _("Machine must be connected to set Zero Here")
+            else:
+                tip = _(
+                    "Cannot set work origin: machine position is unknown."
+                )
+            self._axis_zero_btns[axis].set_tooltip_text(tip)
             self._offset_labels[axis].set_label(
                 f"{_AXIS_NAMES[axis]}: {offset[i]:.3f}"
             )
