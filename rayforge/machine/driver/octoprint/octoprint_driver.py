@@ -179,9 +179,7 @@ class OctoPrintDriver(NativeDriver):
     def get_setting_vars(self) -> list["VarSet"]:
         return []
 
-    async def set_work_origin_here_without_position(
-        self, axes: Axis
-    ) -> None:
+    async def set_work_origin_here_without_position(self, axes: Axis) -> None:
         """Zero the given axes at the current position with G92."""
         axes &= self._machine.available_axes
         if not axes:
