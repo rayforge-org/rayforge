@@ -316,9 +316,7 @@ class ShopControlPanel(Gtk.Box):
         is_active = machine.is_connected() or machine.is_driverless
         is_mcs = machine.active_wcs == machine.machine_space_wcs
         can_zero = is_active and not is_mcs
-        positionless = (
-            is_active and machine.driver.supports_positionless_zero
-        )
+        positionless = is_active and machine.driver.supports_positionless_zero
 
         m_pos = machine.device_state.machine_pos
         offset = machine.get_active_wcs_offset()
@@ -340,15 +338,12 @@ class ShopControlPanel(Gtk.Box):
                 ).format(axis=_AXIS_NAMES[axis])
             elif is_mcs:
                 tip = _(
-                    "Offsets cannot be set in Machine Coordinate Mode "
-                    "({wcs})"
+                    "Offsets cannot be set in Machine Coordinate Mode ({wcs})"
                 ).format(wcs=machine.machine_space_wcs_display_name)
             elif not is_active:
                 tip = _("Machine must be connected to set Zero Here")
             else:
-                tip = _(
-                    "Cannot set work origin: machine position is unknown."
-                )
+                tip = _("Cannot set work origin: machine position is unknown.")
             self._axis_zero_btns[axis].set_tooltip_text(tip)
             self._offset_labels[axis].set_label(
                 f"{_AXIS_NAMES[axis]}: {offset[i]:.3f}"
