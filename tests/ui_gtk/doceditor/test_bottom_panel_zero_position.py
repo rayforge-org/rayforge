@@ -110,8 +110,9 @@ def test_positionless_zeroing_stays_enabled_without_position(zero_panel):
 
 @pytest.mark.ui
 def test_shop_panel_disables_zero_without_position(sync_machine):
-    from rayforge.ui_gtk.machine.shop_mode_widget import ShopControlPanel
     from raygeo.ops.axis import Axis
+
+    from rayforge.ui_gtk.machine.shop_mode_widget import ShopControlPanel
 
     panel = ShopControlPanel()
     panel.set_machine(sync_machine, None)
@@ -130,8 +131,9 @@ def test_shop_panel_disables_zero_without_position(sync_machine):
 
 @pytest.mark.ui
 def test_shop_panel_positionless_zero_stays_enabled(sync_machine):
-    from rayforge.ui_gtk.machine.shop_mode_widget import ShopControlPanel
     from raygeo.ops.axis import Axis
+
+    from rayforge.ui_gtk.machine.shop_mode_widget import ShopControlPanel
 
     panel = ShopControlPanel()
     panel.set_machine(sync_machine, None)
