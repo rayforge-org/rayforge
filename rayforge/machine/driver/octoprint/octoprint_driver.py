@@ -137,35 +137,41 @@ class OctoPrintDriver(NativeDriver):
             vars=[
                 HostnameVar(
                     key="host",
-                    label="Hostname or IP address",
-                    description="IP address or hostname of the OctoPrint server",
+                    label=_("Hostname or IP address"),
+                    description=_(
+                        "IP address or hostname of the OctoPrint server"
+                    ),
                 ),
                 PortVar(
                     key="port",
-                    label="Port",
-                    description="HTTP port of the OctoPrint server",
+                    label=_("Port"),
+                    description=_("HTTP port of the OctoPrint server"),
                     default=80,
                 ),
                 Var(
                     key="path",
-                    label="Path",
-                    description="URL prefix the OctoPrint server is mounted "
-                    'under (discovered automatically; usually "/").',
+                    label=_("Path"),
+                    description=_(
+                        "URL prefix the OctoPrint server is mounted "
+                        'under (discovered automatically; usually "/").'
+                    ),
                     var_type=str,
                     default="/",
                 ),
                 AppKeyVar(
                     key="api_key",
-                    label="API Key",
+                    label=_("API Key"),
                     app_name="RayForge",
                     probe_url="http://{host}:{port}/plugin/appkeys/probe",
                     request_url="http://{host}:{port}/plugin/appkeys/request",
                     poll_url="http://{host}:{port}"
                     "/plugin/appkeys/request"
                     "/{{app_token}}",
-                    description="Enter an API key manually or click "
-                    "'Request Access' to obtain one via "
-                    "OctoPrint's Application Keys plugin.",
+                    description=_(
+                        "Enter an API key manually or click "
+                        "'Request Access' to obtain one via "
+                        "OctoPrint's Application Keys plugin."
+                    ),
                 ),
             ]
         )
@@ -221,15 +227,17 @@ class OctoPrintDriver(NativeDriver):
         host = cast(str, kwargs.get("host", ""))
         port = cast(int, kwargs.get("port", 80))
         if not host:
-            raise DriverSetupError("Hostname must be configured.")
+            raise DriverSetupError(_("Hostname must be configured."))
 
         raw_key = kwargs.get("api_key", "")
         api_key = _extract_api_key(str(raw_key) if raw_key else "")
         if not api_key:
             raise DriverSetupError(
-                "API key must be configured. Use the "
-                "'Request Access' button or enter an API "
-                "key manually."
+                _(
+                    "API key must be configured. Use the "
+                    "'Request Access' button or enter an API "
+                    "key manually."
+                )
             )
 
         return {
