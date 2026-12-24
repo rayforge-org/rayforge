@@ -613,9 +613,7 @@ class MachineController:
                 slot == self.machine.active_wcs
                 and self.driver.supports_positionless_zero
             ):
-                await self.driver.set_work_origin_here_without_position(
-                    axes
-                )
+                await self.driver.set_work_origin_here_without_position(axes)
                 return
             logger.warning("Cannot set work origin: Unknown machine position.")
             return
