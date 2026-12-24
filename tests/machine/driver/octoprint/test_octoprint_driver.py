@@ -713,9 +713,7 @@ class TestPositionlessZero:
             Axis.X | Axis.Y | Axis.Z
         )
         await wait_until(
-            lambda: (
-                {"command": "G92 X0 Y0 Z0"} in octoprint_device.commands
-            )
+            lambda: {"command": "G92 X0 Y0 Z0"} in octoprint_device.commands
         )
 
     @pytest.mark.asyncio
@@ -752,9 +750,7 @@ class TestPositionlessZero:
             Axis.X | Axis.Y
         )
         await wait_until(
-            lambda: (
-                {"command": "G92 X-12 Y3.5"} in octoprint_device.commands
-            )
+            lambda: {"command": "G92 X-12 Y3.5"} in octoprint_device.commands
         )
 
 
