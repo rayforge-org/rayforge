@@ -381,6 +381,99 @@ def test_dot_grid_declines_a_sheet_with_the_wrong_dot_count():
     assert target.detect(sheet.generate_image()) is None
 
 
+def _cluttered_dot_frame(target, turn=0.0, scale=1.0):
+    """A small sheet on a bed with holes, under uneven light.
+
+    Returns the frame and the true position of every dot in it.
+    """
+    pattern, affine = _millimetre_to_pixel_affine(target)
+    height, width = pattern.shape[:2]
+    size = (int(1200 * scale), int(900 * scale))
+    zoom = 420 * scale / max(height, width)
+    matrix = cv2.getRotationMatrix2D((width / 2, height / 2), turn, zoom)
+    matrix[:, 2] += (
+        size[0] * 0.55 - width / 2,
+        size[1] * 0.5 - height / 2,
+    )
+    frame = cv2.warpAffine(
+        pattern, matrix, size, flags=cv2.INTER_AREA, borderValue=210
+    )
+    for x, y in ((90, 80), (170, 640), (240, 330), (1080, 120), (1110, 780)):
+        center = (int(x * scale), int(y * scale))
+        cv2.circle(frame, center, int(9 * scale), 30, -1)
+    light = np.linspace(0.35, 1.0, size[0])[None, :]
+    frame = (frame * light).astype(np.uint8)
+
+    points = target.object_points()[:, :2]
+    ones = np.ones((len(points), 1))
+    in_pattern = np.hstack([points, ones]) @ affine
+    truth = np.hstack([in_pattern[:, :2], ones]) @ matrix.T
+    return frame, truth
+
+
+def _opencv_dot_target():
+    """The asymmetric circle grid from the OpenCV documentation."""
+    return DotGridTarget(
+        DotGridConfig(
+            dots_x=4,
+            dots_y=11,
+            spacing_mm=20.0,
+            dot_diameter_mm=7.0,
+            row_spacing_mm=10.0,
+            row_offset_mm=10.0,
+        )
+    )
+
+
+@pytest.mark.parametrize("scale", [1.0, 2.5])
+@pytest.mark.parametrize("turn", [0.0, 25.0])
+def test_dot_grid_is_found_among_other_round_things(turn, scale):
+    target = _opencv_dot_target()
+    frame, truth = _cluttered_dot_frame(target, turn, scale)
+
+    detection = target.detect(frame)
+
+    assert detection is not None
+    corners, ids = detection
+    assert ids == list(range(target.point_count))
+    # The sheet looks the same with its rows in reverse order, which is
+    # the mirrored reading that must not be returned.
+    error = np.linalg.norm(np.asarray(corners) - truth, axis=1)
+    assert error.max() < 1.5 * scale
+
+
+def test_dot_grid_in_clutter_declines_a_different_sheet():
+    frame, _truth = _cluttered_dot_frame(_opencv_dot_target())
+    target = _opencv_dot_target()
+    target.config.dots_y = 9
+
+    assert target.detect(frame) is None
+
+
+def test_dot_grid_does_not_search_clutter_for_a_tiny_sheet(monkeypatch):
+    """A few dots turn up in any clutter by chance."""
+    target = DotGridTarget(DotGridConfig(dots_x=3, dots_y=3))
+    frame, _truth = _cluttered_dot_frame(target)
+    monkeypatch.setattr(
+        target, "_find_blobs", lambda *_args: pytest.fail("searched")
+    )
+
+    assert target.detect(frame) is None
+
+
+def test_dot_grid_skips_the_search_in_a_noisy_frame(monkeypatch):
+    """Searching noise takes seconds, which would freeze the preview."""
+    target = _opencv_dot_target()
+    noise = np.random.default_rng(0).integers(
+        0, 255, (720, 1280), dtype=np.uint8
+    )
+    monkeypatch.setattr(
+        target, "_find_blobs", lambda *_args: pytest.fail("searched")
+    )
+
+    assert target.detect(noise) is None
+
+
 def test_dot_grid_keeps_its_reading_when_the_sheet_moves():
     """The cached row direction must not drift as the sheet is moved.
 

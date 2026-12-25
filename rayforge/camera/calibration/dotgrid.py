@@ -2,7 +2,7 @@
 
 import logging
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import Any, ClassVar, cast
 
 import cv2
 import numpy as np
@@ -118,6 +118,24 @@ class DotGridTarget(CalibrationTarget):
     # while still rejecting mislabelled lattices, whose residuals are
     # typically tens of pixels.
     MAX_HOMOGRAPHY_ERROR = 8.0
+    # Limits for picking the sheet out of a cluttered frame. A handful
+    # of dots can turn up in any clutter by chance, so only larger sheets
+    # are looked for. The search slows down with every extra patch and
+    # blob, so noisy frames are skipped and large ones are scaled down to
+    # keep the live preview responsive.
+    MIN_CLUTTER_DOTS = 12
+    MAX_CLUTTER_FRAME_PX = 1600
+    MAX_DARK_PATCHES = 3000
+    MAX_EXTRA_BLOBS = 300
+    MIN_DOT_CONVEXITY = 0.8
+    MIN_DOT_INERTIA_RATIO = 0.2
+    # Largest mean residual of a sheet found that way, relative to the
+    # distance between neighbouring dots. Lens distortion stays well
+    # below this, while numbering the rows wrongly exceeds it.
+    MAX_RELATIVE_ERROR = 0.15
+    # The opposite reading direction has to fit this much better to be
+    # preferred over the one with the rows running down the image.
+    TURNED_FIT_RATIO = 0.5
 
     def __init__(self, config: DotGridConfig):
         if config.spacing_mm <= 0:
@@ -304,18 +322,127 @@ class DotGridTarget(CalibrationTarget):
         if cols < 2 or rows < 2:
             return None
 
-        centers = self._find_dot_centers(
-            to_gray(image), expected_count=cols * rows
-        )
-        if centers is None:
-            return None
-
-        ordered = self._order_as_lattice(centers, cols, rows)
+        gray = to_gray(image)
+        ordered = None
+        centers = self._find_dot_centers(gray, expected_count=cols * rows)
+        if centers is not None:
+            ordered = self._order_as_lattice(centers, cols, rows)
+        if ordered is None:
+            ordered = self._find_sheet_in_clutter(gray, cols, rows)
         if ordered is None:
             return None
 
         ids = list(range(cols * rows))
         return normalize_detection(ordered, ids)
+
+    def _find_sheet_in_clutter(
+        self, gray: np.ndarray, cols: int, rows: int
+    ) -> np.ndarray | None:
+        """Pick the sheet out of a frame that shows other round things.
+
+        Screws, holes, and shadows on the bed pass for dots as well, and
+        uneven light can defeat a single threshold for the whole frame.
+        OpenCV's grid finder looks for the regular cluster among all
+        blobs instead of requiring that the dots are the only ones.
+        """
+        if cols * rows < self.MIN_CLUTTER_DOTS or self._is_noisy(gray):
+            return None
+
+        blobs = self._find_blobs(gray, cols * rows)
+        if not 0 <= len(blobs) - cols * rows <= self.MAX_EXTRA_BLOBS:
+            return None
+
+        layout = (
+            cv2.CALIB_CB_ASYMMETRIC_GRID
+            if self.is_staggered
+            else cv2.CALIB_CB_SYMMETRIC_GRID
+        )
+        found, centers = cv2.findCirclesGrid(
+            blobs.reshape(-1, 1, 2),
+            (cols, rows),
+            layout | cv2.CALIB_CB_CLUSTERING,
+            cast(Any, None),
+            cv2.CirclesGridFinderParameters(),
+        )
+        if not found:
+            return None
+        return self._read_like_the_sheet(centers.reshape(rows, cols, 2))
+
+    def _is_noisy(self, gray: np.ndarray) -> bool:
+        """Whether the frame falls apart into too many dark patches."""
+        _threshold, mask = cv2.threshold(
+            cv2.GaussianBlur(gray, (3, 3), 0),
+            0,
+            255,
+            cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU,
+        )
+        count, _labels = cv2.connectedComponents(mask)
+        return count > self.MAX_DARK_PATCHES
+
+    def _find_blobs(self, gray: np.ndarray, dot_count: int) -> np.ndarray:
+        """Return the centre of every roughly round dark blob."""
+        scale = min(1.0, self.MAX_CLUTTER_FRAME_PX / max(gray.shape))
+        if scale < 1.0:
+            gray = cv2.resize(
+                gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA
+            )
+        # The detector steps through fixed grey levels, so give it smooth
+        # dots and the full contrast range, also in a dark enclosure.
+        gray = cv2.normalize(
+            cv2.GaussianBlur(gray, (5, 5), 0),
+            cast(Any, None),
+            0,
+            255,
+            cv2.NORM_MINMAX,
+        )
+        params = cv2.SimpleBlobDetector.Params()
+        params.minArea = self.MIN_DOT_AREA_PX
+        # The whole sheet has to be in view, which bounds the dot size
+        # for any camera resolution.
+        params.maxArea = max(gray.size / dot_count, params.minArea + 1)
+        params.filterByCircularity = True
+        params.minCircularity = self.MIN_CIRCULARITY
+        params.minConvexity = self.MIN_DOT_CONVEXITY
+        params.minInertiaRatio = self.MIN_DOT_INERTIA_RATIO
+        detector = cv2.SimpleBlobDetector.create(params)
+        centers = np.array(
+            [keypoint.pt for keypoint in detector.detect(gray)],
+            dtype=np.float32,
+        ).reshape(-1, 2)
+        # Pixel centres sit at whole coordinates in both frame sizes.
+        return (centers + 0.5) / scale - 0.5
+
+    def _read_like_the_sheet(self, lattice: np.ndarray) -> np.ndarray | None:
+        """Number a found (rows, cols, 2) lattice like the object points.
+
+        The grid finder may start at any corner. Half of the readings
+        are mirrored, which a camera looking at the printed side cannot
+        see. Of the two that remain, the one that fits the sheet wins;
+        when the sheet looks the same both ways, rows run down the image
+        as they do for a sheet without clutter.
+        """
+        across = lattice[:, -1].mean(axis=0) - lattice[:, 0].mean(axis=0)
+        down = lattice[-1].mean(axis=0) - lattice[0].mean(axis=0)
+        if across[0] * down[1] - across[1] * down[0] < 0:
+            lattice = lattice[:, ::-1]
+        if down[1] < 0:
+            lattice = lattice[::-1, ::-1]
+
+        points = lattice.reshape(-1, 2)
+        error = self._homography_residual(points)
+        turned = lattice[::-1, ::-1].reshape(-1, 2)
+        turned_error = self._homography_residual(turned)
+        if turned_error < error * self.TURNED_FIT_RATIO:
+            points, error = turned, turned_error
+
+        neighbour_distance = min(
+            np.linalg.norm(np.diff(lattice, axis=axis), axis=2).min()
+            for axis in (0, 1)
+        )
+        if error > neighbour_distance * self.MAX_RELATIVE_ERROR:
+            logger.debug("Dot grid in clutter does not fit the sheet")
+            return None
+        return points
 
     def _find_dot_centers(
         self, gray: np.ndarray, expected_count: int | None = None
