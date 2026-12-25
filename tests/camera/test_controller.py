@@ -1492,15 +1492,50 @@ def test_legacy_alignment_points_map_into_current_frame():
 
     assert mapped is not None
     expected = map_frame_points(
-        image_points,
+        [(x, 480 - y) for x, y in image_points],
         correction.camera_matrix,
         correction.output_camera_matrix,
     )
-    np.testing.assert_allclose(mapped, expected)
+    np.testing.assert_allclose(mapped, [(x, 480 - y) for x, y in expected])
     assert mapped != list(image_points)
 
     controller.config.alignment_frame_version = ALIGNMENT_FRAME_VERSION
     assert controller.alignment_image_points((640, 480)) == list(image_points)
+
+
+def test_legacy_alignment_maps_the_same_raw_pixels_off_center():
+    """The lens center of a real camera is not the center of the frame."""
+    calibration = _barrel_calibration()
+    calibration.camera_matrix[1, 2] = 200.0
+    camera = Camera("Test Camera", "0")
+    camera.set_calibration_result(calibration)
+    controller = CameraController(camera)
+    raw_points = np.array(
+        [[120.0, 90.0], [500.0, 110.0], [480.0, 400.0], [140.0, 380.0]]
+    )
+    world_points = [(0, 100), (100, 100), (100, 0), (0, 0)]
+    legacy_points = cv2.undistortPoints(
+        raw_points.reshape(-1, 1, 2),
+        calibration.camera_matrix,
+        calibration.distortion_coeffs,
+        P=calibration.camera_matrix,
+    ).reshape(-1, 2)
+    camera.image_to_world = (
+        [(float(x), float(480 - y)) for x, y in legacy_points],
+        world_points,
+    )
+    camera.alignment_frame_version = LEGACY_ALIGNMENT_FRAME_VERSION
+
+    H = controller._compute_homography((480, 640))
+    lens = controller._lens_model(np.zeros((480, 640, 3), dtype=np.uint8))
+    assert lens is not None
+    world = np.array(world_points, dtype=np.float64)
+    raw_x, raw_y, valid = world_to_raw(H, lens, world[:, 0], world[:, 1])
+
+    assert valid.all()
+    np.testing.assert_allclose(
+        np.column_stack([raw_x, raw_y]), raw_points, atol=0.1
+    )
 
 
 def test_stale_alignment_points_are_left_untouched():

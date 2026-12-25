@@ -360,11 +360,13 @@ class CameraController:
         correction = self._get_lens_correction(width, height)
         if correction is None:
             return list(image_points)
-        return map_frame_points(
-            image_points,
+        # Alignment points are stored Y-up, camera matrices are Y-down.
+        mapped = map_frame_points(
+            [(x, height - y) for x, y in image_points],
             correction.camera_matrix,
             correction.output_camera_matrix,
         )
+        return [(x, height - y) for x, y in mapped]
 
     def _compute_homography(self, image_shape: tuple[int, ...]) -> np.ndarray:
         """
