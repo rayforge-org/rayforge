@@ -26,12 +26,17 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from .outside_view import radial_limit
+from .distortion import is_extended, radial_limit, radial_scale
 
 Pos = tuple[float, float]
 
 # Number of samples along each frame edge used to fit the output matrix.
 _BORDER_SAMPLES = 256
+# The extended model can reach extremely wide angles, where fitting the
+# whole border would leave only a tiny image. This is about 63 degrees
+# off the optical axis.
+_MAX_EXTENDED_RADIUS = 2.0
+_INVERSION_STEPS = 4096
 
 
 @dataclass(frozen=True)
@@ -42,11 +47,6 @@ class LensCorrection:
     distortion: np.ndarray
     output_camera_matrix: np.ndarray
     maps: tuple[np.ndarray, np.ndarray] | None = None
-
-
-def _radial_scale(distortion: np.ndarray, r2: np.ndarray) -> np.ndarray:
-    k1, k2, _p1, _p2, k3 = (list(np.ravel(distortion)) + [0.0] * 5)[:5]
-    return 1 + k1 * r2 + k2 * r2 * r2 + k3 * r2 * r2 * r2
 
 
 def _frame_border_rays(
@@ -76,6 +76,8 @@ def _frame_border_rays(
             np.stack([np.full(n, width - 1.0), ys], axis=1),
         ]
     )
+    if is_extended(distortion):
+        return _extended_rays(camera_matrix, distortion, border, limit)
     rays = cv2.undistortPoints(
         border.reshape(-1, 1, 2), camera_matrix, distortion
     ).reshape(-1, 2)
@@ -87,7 +89,7 @@ def _frame_border_rays(
     xd = (border[:, 0] - cx) / fx
     yd = (border[:, 1] - cy) / fy
     rd = np.hypot(xd, yd)
-    rd_max = limit * float(_radial_scale(distortion, np.array(limit**2)))
+    rd_max = limit * float(radial_scale(distortion, np.array(limit**2)))
 
     r = np.hypot(rays[:, 0], rays[:, 1])
     bad = (rd >= rd_max) | (r > limit) | ~np.isfinite(r)
@@ -96,6 +98,32 @@ def _frame_border_rays(
         norm = np.maximum(np.hypot(direction[:, 0], direction[:, 1]), 1e-12)
         rays[bad] = direction / norm[:, None] * limit
     return rays
+
+
+def _extended_rays(
+    camera_matrix: np.ndarray,
+    distortion: np.ndarray,
+    points: np.ndarray,
+    limit: float,
+) -> np.ndarray:
+    """
+    Normalized undistorted rays of raw points for the extended model.
+
+    ``cv2.undistortPoints`` iterates, which does not converge reliably
+    for wide angles. This inverts the radial distortion with a table
+    instead, up to the limit. The tangential part is neglected; it only
+    shifts the border slightly.
+    """
+    radii = np.linspace(
+        0.0, min(limit, _MAX_EXTENDED_RADIUS), _INVERSION_STEPS
+    )
+    distorted = radii * radial_scale(distortion, radii * radii)
+    center = camera_matrix[:2, 2]
+    focal_lengths = np.diag(camera_matrix)[:2]
+    offsets = (points - center) / focal_lengths
+    distances = np.maximum(np.linalg.norm(offsets, axis=1), 1e-12)
+    undistorted = np.interp(distances, distorted, radii)
+    return offsets * (undistorted / distances)[:, None]
 
 
 def content_preserving_camera_matrix(

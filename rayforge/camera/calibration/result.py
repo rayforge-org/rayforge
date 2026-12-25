@@ -5,6 +5,8 @@ from datetime import UTC, datetime
 import cv2
 import numpy as np
 
+from ..distortion import is_extended
+
 logger = logging.getLogger(__name__)
 
 
@@ -73,6 +75,35 @@ class CalibrationResult:
             if len(self.distortion_coeffs) > 4
             else 0.0
         )
+
+    @property
+    def k4(self) -> float:
+        return (
+            float(self.distortion_coeffs[5])
+            if len(self.distortion_coeffs) > 5
+            else 0.0
+        )
+
+    @property
+    def k5(self) -> float:
+        return (
+            float(self.distortion_coeffs[6])
+            if len(self.distortion_coeffs) > 6
+            else 0.0
+        )
+
+    @property
+    def k6(self) -> float:
+        return (
+            float(self.distortion_coeffs[7])
+            if len(self.distortion_coeffs) > 7
+            else 0.0
+        )
+
+    @property
+    def uses_extended_model(self) -> bool:
+        """Whether the lens model has more than the standard five terms."""
+        return is_extended(self.distortion_coeffs)
 
     @property
     def quality_rating(self) -> str:

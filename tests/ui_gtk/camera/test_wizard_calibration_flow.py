@@ -150,3 +150,42 @@ def test_next_proceeds_when_no_frames_were_captured(ui_context_initializer):
     wizard._on_next_clicked(None)
 
     assert wizard._current == "alignment"
+
+
+@pytest.mark.ui
+def test_calibration_result_is_dropped_after_leaving_the_page(
+    ui_context_initializer,
+):
+    controller = _FakeController(_make_camera())
+    wizard = _open_wizard_on_capture(controller)
+    page = _capture_page(wizard)
+
+    with patch.object(page, "_calibrate_async") as solve:
+        page._on_calibrate_clicked(None)
+    generation = solve.call_args.args[2]
+    assert page.capture_button is not None
+    assert not page.capture_button.get_sensitive()
+    page.leave()
+    page.enter()
+    assert page.capture_button.get_sensitive()
+
+    with patch.object(page, "_show_result_dialog") as show:
+        page._on_calibrated(generation, _make_result())
+
+    show.assert_not_called()
+
+
+@pytest.mark.ui
+def test_calibration_result_is_shown_when_ready(ui_context_initializer):
+    controller = _FakeController(_make_camera())
+    wizard = _open_wizard_on_capture(controller)
+    page = _capture_page(wizard)
+
+    with patch.object(page, "_calibrate_async") as solve:
+        page._on_calibrate_clicked(None)
+    with patch.object(page, "_show_result_dialog") as show:
+        page._on_calibrated(solve.call_args.args[2], _make_result())
+
+    show.assert_called_once()
+    assert page.capture_button is not None
+    assert page.capture_button.get_sensitive()

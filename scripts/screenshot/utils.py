@@ -1255,6 +1255,7 @@ def inject_mock_image(controller) -> bool:
     if img is None:
         return False
     controller._raw_image_data = img.copy()
+    controller._uncorrected_image_data = img
     controller._image_data = controller._process_frame(img)
     GLib.idle_add(controller.image_captured.send, controller)
     # Prevent the real capture loop from starting (mock device can't open)

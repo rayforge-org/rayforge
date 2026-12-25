@@ -81,12 +81,17 @@ class Camera:
         self._resolution: tuple[int, int] | None = None
 
         # Lens calibration parameters
-        # Distortion coefficients: k1, k2, p1, p2, k3 (OpenCV order)
+        # Distortion coefficients: k1, k2, p1, p2, k3, k4, k5, k6 (OpenCV
+        # order). The last three belong to the extended lens model and
+        # are zero for the standard one.
         self._distortion_k1: float = 0.0
         self._distortion_k2: float = 0.0
         self._distortion_p1: float = 0.0
         self._distortion_p2: float = 0.0
         self._distortion_k3: float = 0.0
+        self._distortion_k4: float = 0.0
+        self._distortion_k5: float = 0.0
+        self._distortion_k6: float = 0.0
 
         # Camera matrix parameters (needed for proper undistortion)
         self._camera_matrix_fx: float | None = None
@@ -511,6 +516,48 @@ class Camera:
         self.settings_changed.send(self)
 
     @property
+    def distortion_k4(self) -> float:
+        return self._distortion_k4
+
+    @distortion_k4.setter
+    def distortion_k4(self, value: float):
+        value = float(value)
+        if self._distortion_k4 == value:
+            return
+        self._distortion_k4 = value
+        self._calibration_date = datetime.now(tz=UTC)
+        self.changed.send(self)
+        self.settings_changed.send(self)
+
+    @property
+    def distortion_k5(self) -> float:
+        return self._distortion_k5
+
+    @distortion_k5.setter
+    def distortion_k5(self, value: float):
+        value = float(value)
+        if self._distortion_k5 == value:
+            return
+        self._distortion_k5 = value
+        self._calibration_date = datetime.now(tz=UTC)
+        self.changed.send(self)
+        self.settings_changed.send(self)
+
+    @property
+    def distortion_k6(self) -> float:
+        return self._distortion_k6
+
+    @distortion_k6.setter
+    def distortion_k6(self, value: float):
+        value = float(value)
+        if self._distortion_k6 == value:
+            return
+        self._distortion_k6 = value
+        self._calibration_date = datetime.now(tz=UTC)
+        self.changed.send(self)
+        self.settings_changed.send(self)
+
+    @property
     def camera_matrix_fx(self) -> float | None:
         return self._camera_matrix_fx
 
@@ -575,16 +622,25 @@ class Camera:
         )
 
     def get_distortion_coeffs(self) -> np.ndarray:
-        return np.array(
-            [
-                self._distortion_k1,
-                self._distortion_k2,
-                self._distortion_p1,
-                self._distortion_p2,
-                self._distortion_k3,
-            ],
-            dtype=np.float64,
-        )
+        """
+        The coefficients in OpenCV order: five for the standard lens
+        model, eight if the extended one is in use.
+        """
+        coefficients = [
+            self._distortion_k1,
+            self._distortion_k2,
+            self._distortion_p1,
+            self._distortion_p2,
+            self._distortion_k3,
+        ]
+        extended = [
+            self._distortion_k4,
+            self._distortion_k5,
+            self._distortion_k6,
+        ]
+        if any(extended):
+            coefficients += extended
+        return np.array(coefficients, dtype=np.float64)
 
     # ---------------------------------------------
 
@@ -668,6 +724,9 @@ class Camera:
         self._distortion_p1 = float(dist[2]) if len(dist) > 2 else 0.0
         self._distortion_p2 = float(dist[3]) if len(dist) > 3 else 0.0
         self._distortion_k3 = float(dist[4]) if len(dist) > 4 else 0.0
+        self._distortion_k4 = float(dist[5]) if len(dist) > 5 else 0.0
+        self._distortion_k5 = float(dist[6]) if len(dist) > 6 else 0.0
+        self._distortion_k6 = float(dist[7]) if len(dist) > 7 else 0.0
 
         self._calibration_rms = result.rms_error
         self._calibration_date = _as_utc(result.calibration_date)
@@ -771,6 +830,9 @@ class Camera:
             "distortion_p1": self.distortion_p1,
             "distortion_p2": self.distortion_p2,
             "distortion_k3": self.distortion_k3,
+            "distortion_k4": self.distortion_k4,
+            "distortion_k5": self.distortion_k5,
+            "distortion_k6": self.distortion_k6,
             "resolution": (
                 list(self.resolution) if self.resolution is not None else None
             ),
@@ -845,6 +907,9 @@ class Camera:
             "distortion_p1",
             "distortion_p2",
             "distortion_k3",
+            "distortion_k4",
+            "distortion_k5",
+            "distortion_k6",
             "resolution",
             "camera_matrix_fx",
             "camera_matrix_fy",
@@ -898,6 +963,9 @@ class Camera:
         camera.distortion_p1 = data.get("distortion_p1", 0.0)
         camera.distortion_p2 = data.get("distortion_p2", 0.0)
         camera.distortion_k3 = data.get("distortion_k3", 0.0)
+        camera.distortion_k4 = data.get("distortion_k4", 0.0)
+        camera.distortion_k5 = data.get("distortion_k5", 0.0)
+        camera.distortion_k6 = data.get("distortion_k6", 0.0)
 
         resolution_data = data.get("resolution")
         if resolution_data is not None:
@@ -940,16 +1008,7 @@ class Camera:
             camera._calibration_date = _as_utc(
                 datetime.fromisoformat(data["calibration_date"])
             )
-        elif any(
-            v != 0.0
-            for v in [
-                camera._distortion_k1,
-                camera._distortion_k2,
-                camera._distortion_k3,
-                camera._distortion_p1,
-                camera._distortion_p2,
-            ]
-        ):
+        elif np.any(camera.get_distortion_coeffs()):
             camera._calibration_date = datetime.now(tz=UTC)
         if data.get("calibration_image_size"):
             camera._calibration_image_size = tuple(

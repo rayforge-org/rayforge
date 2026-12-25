@@ -6,6 +6,7 @@ import numpy as np
 from blinker import Signal
 
 from .result import CalibrationResult
+from .solver import CalibrationFrames, solve_best
 from .target import CalibrationTarget
 
 logger = logging.getLogger(__name__)
@@ -229,13 +230,9 @@ class CameraCalibrator:
             return None
 
         try:
-            rms, camera_matrix, dist_coeffs, rvecs, tvecs = (
-                cv2.calibrateCamera(
-                    objectPoints=object_points_list,
-                    imagePoints=image_points_list,
-                    imageSize=image_size,
-                    cameraMatrix=cast(Any, None),
-                    distCoeffs=cast(Any, None),
+            solution = solve_best(
+                CalibrationFrames(
+                    object_points_list, image_points_list, image_size
                 )
             )
         except cv2.error as e:
@@ -244,7 +241,7 @@ class CameraCalibrator:
 
         reprojection_errors = []
         for i, (corners, rvec, tvec) in enumerate(
-            zip(image_points_list, rvecs, tvecs)
+            zip(image_points_list, solution.rvecs, solution.tvecs)
         ):
             if corners is None or len(corners) == 0:
                 continue
@@ -252,7 +249,11 @@ class CameraCalibrator:
             obj_pts = object_points_list[i]
 
             projected, _ = cv2.projectPoints(
-                obj_pts, rvec, tvec, camera_matrix, dist_coeffs
+                obj_pts,
+                rvec,
+                tvec,
+                solution.camera_matrix,
+                solution.distortion,
             )
 
             projected = projected.reshape(-1, 2)
@@ -260,16 +261,17 @@ class CameraCalibrator:
             reprojection_errors.append(float(error))
 
         result = CalibrationResult(
-            camera_matrix=camera_matrix,
-            distortion_coeffs=dist_coeffs.flatten(),
-            rms_error=rms,
+            camera_matrix=solution.camera_matrix,
+            distortion_coeffs=solution.distortion,
+            rms_error=solution.rms,
             image_size=image_size,
             num_frames_used=self._frame_count,
             reprojection_errors=reprojection_errors,
         )
 
         logger.info(
-            f"Calibration complete: RMS={rms:.4f}, frames={self._frame_count}"
+            f"Calibration complete: RMS={solution.rms:.4f}, "
+            f"frames={self._frame_count}"
         )
 
         return result

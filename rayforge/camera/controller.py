@@ -76,6 +76,9 @@ class CameraController:
         self.config = config
         self._image_data: np.ndarray | None = None
         self._raw_image_data: np.ndarray | None = None
+        # The denoised frame before lens correction. The workspace is
+        # sampled from it, so it keeps the camera's full resolution.
+        self._uncorrected_image_data: np.ndarray | None = None
         # For Temporal Smoothing
         self._accumulator: np.ndarray | None = None
         self._active_subscribers: int = 0
@@ -92,6 +95,9 @@ class CameraController:
         # change with calibration, alignment, and display geometry.
         # Accessed from the GLib main loop only, like its callers.
         self._outside_cache: dict[str, tuple] = {}
+        # Cached remap tables of the workspace image and their key, with
+        # the same threading rule.
+        self._workspace_maps: tuple | None = None
 
         # Cached content-preserving output matrix per calibration and
         # frame size, so the live capture loop never recomputes it.
@@ -116,10 +122,10 @@ class CameraController:
         self._thread_stuck: bool = False
 
         # Protects the frame buffers (_image_data/_raw_image_data/
-        # _accumulator), which are written by the capture thread and read
-        # from the UI thread, so readers never observe a torn state (e.g.
-        # a fresh _image_data paired with a stale _raw_image_data) during
-        # a reconnect or source swap.
+        # _uncorrected_image_data/_accumulator), which are written by the
+        # capture thread and read from the UI thread, so readers never
+        # observe a torn state (e.g. a fresh _image_data paired with a
+        # stale _raw_image_data) during a reconnect or source swap.
         self._frame_lock = threading.Lock()
 
         # We no longer probe hardware directly because V4L2 and DirectShow
@@ -433,12 +439,15 @@ class CameraController:
         # change the buffer (or its dimensions) mid-transformation.
         with self._frame_lock:
             image = self._image_data
+            uncorrected = self._uncorrected_image_data
 
         if image is None:
             logger.warning("No image data available.")
             return None
 
-        return self._work_surface_from_image(image, output_size, physical_area)
+        return self._work_surface_from_image(
+            image, uncorrected, output_size, physical_area
+        )
 
     def get_work_surface_images(
         self,
@@ -472,6 +481,7 @@ class CameraController:
         """
         with self._frame_lock:
             image = self._image_data
+            uncorrected = self._uncorrected_image_data
             raw = self._raw_image_data
 
         if image is None:
@@ -479,7 +489,7 @@ class CameraController:
             return None, None
 
         workspace = self._work_surface_from_image(
-            image, output_size, physical_area
+            image, uncorrected, output_size, physical_area
         )
         try:
             outside = self._outside_view_from_image(
@@ -497,10 +507,20 @@ class CameraController:
     def _work_surface_from_image(
         self,
         image: np.ndarray,
+        uncorrected: np.ndarray | None,
         output_size: tuple[int, int],
         physical_area: tuple[Pos, Pos],
     ) -> np.ndarray | None:
         if self.config.image_to_world is not None:
+            lens = self._lens_model(image)
+            if (
+                lens is not None
+                and uncorrected is not None
+                and uncorrected.shape[:2] == image.shape[:2]
+            ):
+                return self._work_surface_from_uncorrected(
+                    uncorrected, lens, output_size, physical_area
+                )
             return self._transform_with_homography(
                 image, output_size, physical_area
             )
@@ -510,6 +530,41 @@ class CameraController:
             return resize_linear_nd(image, (out_width, out_height))
         except cv2.error as e:
             logger.error(f"Failed to resize image: {e}")
+            return None
+
+    def _work_surface_from_uncorrected(
+        self,
+        uncorrected: np.ndarray,
+        lens: LensModel,
+        output_size: tuple[int, int],
+        physical_area: tuple[Pos, Pos],
+    ) -> np.ndarray | None:
+        """
+        Render the workspace straight from the frame before lens
+        correction.
+
+        The corrected frame shrinks the workspace to make room for the
+        stretched frame border. Applying lens correction and alignment
+        in one step avoids that loss and a second interpolation.
+        """
+        try:
+            H = self._compute_homography(uncorrected.shape)
+            key = (
+                H.tobytes(),
+                lens.key(),
+                uncorrected.shape[:2],
+                output_size,
+                physical_area,
+            )
+            cached = self._workspace_maps
+            if cached is not None and cached[0] == key:
+                maps = cached[1]
+            else:
+                maps = lens_remap_maps(H, lens, output_size, physical_area)
+                self._workspace_maps = (key, maps)
+            return cv2.remap(uncorrected, maps[0], maps[1], cv2.INTER_LINEAR)
+        except (cv2.error, ValueError, np.linalg.LinAlgError) as e:
+            logger.error(f"Failed to render workspace image: {e}")
             return None
 
     def _transform_with_homography(
@@ -689,20 +744,14 @@ class CameraController:
 
             return cam_mat, dist
 
-        k1 = self.config.distortion_k1
-        k2 = self.config.distortion_k2
-        p1 = self.config.distortion_p1
-        p2 = self.config.distortion_p2
-        k3 = self.config.distortion_k3
-
-        if k1 != 0.0 or k2 != 0.0 or p1 != 0.0 or p2 != 0.0 or k3 != 0.0:
+        dist_coeffs = self.config.get_distortion_coeffs()
+        if np.any(dist_coeffs):
             f = max(height, width)
             cam_mat = np.array(
                 [[f, 0, width / 2], [0, f, height / 2], [0, 0, 1]],
                 dtype=np.float32,
             )
-            dist_coeffs = np.array([k1, k2, p1, p2, k3], dtype=np.float32)
-            return cam_mat, dist_coeffs
+            return cam_mat, dist_coeffs.astype(np.float32)
 
         return None, None
 
@@ -752,6 +801,10 @@ class CameraController:
 
     def _process_frame(self, frame: np.ndarray) -> np.ndarray:
         """Applies denoise and content-preserving fisheye correction."""
+        return self._correct_lens(self._denoise_frame(frame))
+
+    def _denoise_frame(self, frame: np.ndarray) -> np.ndarray:
+        """Applies temporal smoothing, if enabled."""
 
         # 0. Temporal Denoising (Accumulate Weighted)
         denoise_strength = getattr(self.config, "denoise", 0.0)
@@ -774,6 +827,10 @@ class CameraController:
                 self._accumulator = None
             frame_to_process = frame
 
+        return frame_to_process
+
+    def _correct_lens(self, frame_to_process: np.ndarray) -> np.ndarray:
+        """Applies content-preserving fisheye correction."""
         height, width = frame_to_process.shape[:2]
 
         # 1. Undistort (Fisheye Correction)
@@ -808,6 +865,7 @@ class CameraController:
                 with self._frame_lock:
                     self._image_data = None
                     self._raw_image_data = None
+                    self._uncorrected_image_data = None
                 return False
 
             raw = frame.copy()
@@ -815,13 +873,15 @@ class CameraController:
             self._last_reconnect_warning_log_time = None
 
             # Apply all visual corrections
-            processed = self._process_frame(frame)
+            uncorrected = self._denoise_frame(raw)
+            processed = self._correct_lens(uncorrected)
 
-            # Publish both buffers atomically so a reader never observes a
+            # Publish all buffers atomically so a reader never observes a
             # fresh _image_data paired with a stale _raw_image_data (or
             # vice versa).
             with self._frame_lock:
                 self._raw_image_data = raw
+                self._uncorrected_image_data = uncorrected
                 self._image_data = processed
 
             # Emit the signal in a GLib-safe way
@@ -845,6 +905,7 @@ class CameraController:
         with self._frame_lock:
             self._image_data = None
             self._raw_image_data = None
+            self._uncorrected_image_data = None
         return self._consecutive_failures >= self.MAX_CONSECUTIVE_FAILURES
 
     def _log_frame_failure(self, source) -> None:
@@ -1058,6 +1119,7 @@ class CameraController:
         with self._frame_lock:
             self._image_data = None
             self._raw_image_data = None
+            self._uncorrected_image_data = None
 
     def capture_image(self, *, apply_settings: bool = True):
         """

@@ -119,7 +119,7 @@ Verzerrung korrigiert werden soll:
 
 - **Automatic** — nimm Bilder eines gedruckten Kalibrierungsmusters auf; der Assistent berechnet das
   Verzerrungsmodell für dich
-- **Manual** — gib die radialen (k1–k3) und tangentialen (p1–p2) Koeffizienten von Hand ein
+- **Manual** — gib die radialen (k1–k6) und tangentialen (p1–p2) Koeffizienten von Hand ein
 - **Skip** — lasse die Verzerrung unkorrigiert; du kannst später kalibrieren
 
 #### Automatische Kalibrierung
@@ -152,6 +152,11 @@ Wähle zuerst einen **Pattern Type**:
 4. Sobald genügend Aufnahmen gemacht wurden, klicke auf **Calibrate**. Der Assistent zeigt das
    Ergebnis — bestätige mit **Save Calibration**, um es anzuwenden (nur **Discard** verwirft das
    Ergebnis) — und das Kamera-Overlay zeigt nun ein korrigiertes, gerades Bild.
+
+Ab 8 aufgenommenen Bildern probiert der Assistent zusätzlich ein erweitertes Objektivmodell, das
+besser zu Weitwinkelobjektiven passt. Er prüft beide Modelle an Bildern, die nicht in die Berechnung
+eingeflossen sind, und wählt das erweiterte nur, wenn es sich dort bewährt. Der Ergebnisdialog zeigt
+unter **Lens model**, welches Modell gewählt wurde.
 
 #### Inhaltsbewahrende Korrektur
 
@@ -216,7 +221,7 @@ nicht; bevorzuge sie, wenn du die Wahl hast.
 Für manuelle Koeffizienten oder zur Feinabstimmung des Ergebnisses nach einer automatischen
 Kalibrierung öffne den Linsenkalibrierung-Dialog, indem du in den Kameraeigenschaften neben
 **Linsenkalibrierung** auf **Configure** klickst. Hier kannst du die Verzerrungskoeffizienten
-manuell anpassen — die radialen (k1–k3) und tangentialen (p1–p2) Parameter feinabstimmen.
+manuell anpassen — die radialen (k1–k6) und tangentialen (p1–p2) Parameter feinabstimmen.
 
 ### Schritt 2.3: Bildausrichtung
 

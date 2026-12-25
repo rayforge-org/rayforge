@@ -4,7 +4,7 @@ import gi
 gi.require_version("GdkPixbuf", "2.0")
 import threading
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import cv2
 import numpy as np
@@ -23,6 +23,7 @@ from rayforge.camera.outside_view import (
     LensModel,
     lens_coverage_extent,
     lens_remap_maps,
+    output_to_world,
     radial_limit,
     to_opaque_bgra,
     warp_transparent,
@@ -1424,6 +1425,7 @@ def _aligned_lens_controller(k1: float = -0.3) -> CameraController:
     raw = controller._image_data
     assert raw is not None
     controller._raw_image_data = raw
+    controller._uncorrected_image_data = raw
     controller._image_data = controller._process_frame(raw)
     return controller
 
@@ -1599,6 +1601,11 @@ def test_radial_limit_excludes_folding_distortion():
     np.testing.assert_array_equal(valid, [True, False])
 
 
+def _outside_map_builds(build_maps) -> int:
+    """How often maps were built for an area beyond the workspace."""
+    return sum(call.args[3] != WORKSPACE for call in build_maps.call_args_list)
+
+
 def test_outside_view_lens_maps_are_cached_across_frames():
     controller = _aligned_lens_controller()
 
@@ -1618,12 +1625,13 @@ def test_outside_view_lens_maps_are_cached_across_frames():
         controller.config.outside_view_margin_mm = 10
         controller.get_work_surface_images((200, 200), WORKSPACE, 10, 2048)
 
-    assert build_maps.call_count == 2
+    assert _outside_map_builds(build_maps) == 2
 
 
 def test_get_work_surface_images_uses_a_single_raw_frame():
     controller = _aligned_lens_controller()
     controller._raw_image_data = np.full((480, 640, 3), 200, np.uint8)
+    controller._uncorrected_image_data = controller._raw_image_data
     controller._image_data = np.full((480, 640, 3), 200, np.uint8)
     newer_frame = np.full((480, 640, 3), 50, dtype=np.uint8)
     original = controller._work_surface_from_image
@@ -1633,6 +1641,7 @@ def test_get_work_surface_images_uses_a_single_raw_frame():
         with controller._frame_lock:
             controller._image_data = newer_frame
             controller._raw_image_data = newer_frame
+            controller._uncorrected_image_data = newer_frame
         return result
 
     with patch.object(
@@ -1665,7 +1674,94 @@ def test_outside_view_does_not_depend_on_display_size():
             shapes.add(outside.image.shape)
 
     assert len(shapes) == 1
-    assert build_maps.call_count == 1
+    assert _outside_map_builds(build_maps) == 1
+
+
+def test_workspace_from_uncorrected_frame_matches_corrected_frame():
+    controller = _aligned_lens_controller()
+
+    direct = controller.get_work_surface_image((200, 200), WORKSPACE)
+    controller._uncorrected_image_data = None
+    reference = controller.get_work_surface_image((200, 200), WORKSPACE)
+
+    assert direct is not None and reference is not None
+    assert direct.shape == reference.shape
+    difference = np.abs(direct.astype(int) - reference.astype(int))
+    assert difference.mean() < 2
+
+
+def test_workspace_from_uncorrected_frame_keeps_more_detail():
+    controller = _aligned_lens_controller()
+    rows, cols = np.indices((480, 640))
+    checkers = (((rows // 2 + cols // 2) % 2) * 255).astype(np.uint8)
+    raw = cv2.cvtColor(checkers, cv2.COLOR_GRAY2BGR)
+    controller._uncorrected_image_data = raw
+    controller._image_data = controller._process_frame(raw)
+
+    direct = controller.get_work_surface_image((800, 800), WORKSPACE)
+    controller._uncorrected_image_data = None
+    reference = controller.get_work_surface_image((800, 800), WORKSPACE)
+
+    assert direct is not None and reference is not None
+    assert direct.std() > 1.1 * reference.std()
+
+
+def test_workspace_uses_the_denoised_frame():
+    controller = _aligned_lens_controller()
+    controller.config.denoise = 0.5
+    source = MagicMock()
+    source.read_frame.side_effect = [
+        np.full((480, 640, 3), value, dtype=np.uint8) for value in (100, 200)
+    ]
+
+    with patch("rayforge.camera.controller.idle_add"):
+        assert controller._read_frame(source)
+        assert controller._read_frame(source)
+    workspace = controller.get_work_surface_image((200, 200), WORKSPACE)
+
+    assert workspace is not None
+    assert workspace[100, 100].tolist() == [150, 150, 150]
+    assert controller._raw_image_data is not None
+    assert (controller._raw_image_data == 200).all()
+
+
+def test_workspace_maps_are_cached_until_the_geometry_changes():
+    controller = _aligned_lens_controller()
+
+    with patch(
+        "rayforge.camera.controller.lens_remap_maps",
+        wraps=lens_remap_maps,
+    ) as build_maps:
+        for _ in range(3):
+            controller.get_work_surface_image((200, 200), WORKSPACE)
+        assert build_maps.call_count == 1
+        controller.get_work_surface_image((300, 300), WORKSPACE)
+        assert build_maps.call_count == 2
+        controller.config.distortion_k1 = -0.2
+        controller.get_work_surface_image((300, 300), WORKSPACE)
+        assert build_maps.call_count == 3
+
+
+def test_lens_remap_maps_match_world_to_raw():
+    controller = CameraController(Camera("Test Camera", "0"))
+    controller.config.set_calibration_result(_wide_angle_calibration())
+    lens = controller._lens_model(np.zeros((480, 640, 3), np.uint8))
+    assert lens is not None
+    H = np.array([[6.4, 0.3, 0.0], [0.2, 4.8, 0.0], [1e-4, 2e-4, 1.0]])
+    size, area = (90, 70), ((-20.0, -20.0), (120.0, 120.0))
+
+    maps = lens_remap_maps(H, lens, size, area)
+
+    cols, rows = np.meshgrid(np.arange(size[0]), np.arange(size[1]))
+    T = output_to_world(size, area)
+    raw_x, raw_y, valid = world_to_raw(
+        H, lens, T[0, 0] * cols + T[0, 2], T[1, 1] * rows + T[1, 2]
+    )
+    map_x, map_y = cv2.convertMaps(maps[0], maps[1], cv2.CV_32FC1)
+    assert valid.any() and not valid.all()
+    np.testing.assert_allclose(map_x[valid], raw_x[valid], atol=0.05)
+    np.testing.assert_allclose(map_y[valid], raw_y[valid], atol=0.05)
+    assert (map_x[~valid] == -1).all() and (map_y[~valid] == -1).all()
 
 
 def test_disabling_outside_view_frees_cached_maps():
@@ -1677,3 +1773,27 @@ def test_disabling_outside_view_frees_cached_maps():
     controller.config.outside_view_enabled = False
 
     assert not controller._outside_cache
+
+
+@pytest.mark.parametrize("denoise", [0.0, 0.5])
+def test_published_frames_survive_a_reused_capture_buffer(denoise):
+    """A camera backend may write the next frame into the same buffer."""
+    camera = Camera("Test Camera", "0")
+    camera.denoise = denoise
+    controller = CameraController(camera)
+    capture_buffer = np.full((48, 64, 3), 100, dtype=np.uint8)
+    source = MagicMock()
+    source.read_frame.return_value = capture_buffer
+
+    with patch("rayforge.camera.controller.idle_add"):
+        assert controller._read_frame(source)
+    capture_buffer[:] = 200
+
+    for published in (
+        controller._raw_image_data,
+        controller._uncorrected_image_data,
+        controller._image_data,
+    ):
+        assert published is not None
+        assert not np.shares_memory(published, capture_buffer)
+        assert (published == 100).all()

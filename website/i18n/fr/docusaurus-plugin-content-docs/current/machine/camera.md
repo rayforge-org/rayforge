@@ -122,7 +122,7 @@ comment corriger la distorsion :
 
 - **Automatic** — capture des images d'un motif de calibration imprimé ; l'assistant calcule le
   modèle de distorsion pour toi
-- **Manual** — saisir à la main les coefficients radiaux (k1–k3) et tangentiels (p1–p2)
+- **Manual** — saisir à la main les coefficients radiaux (k1–k6) et tangentiels (p1–p2)
 - **Skip** — laisser la distorsion non corrigée ; tu pourras calibrer plus tard
 
 #### Calibration automatique
@@ -155,6 +155,11 @@ Choisis d'abord un **Pattern Type** :
 4. Une fois suffisamment d'images capturées, clique sur **Calibrate**. L'assistant affiche le
    résultat — confirme avec **Save Calibration** pour l'appliquer (seul **Discard** jette le
    résultat) — et la superposition caméra affiche maintenant une image corrigée et droite.
+
+À partir de 8 captures, l'assistant essaie aussi un modèle d'objectif étendu, mieux adapté aux
+objectifs grand angle. Il vérifie les deux modèles sur des captures exclues du calcul et ne choisit
+le modèle étendu que s'il y donne de bons résultats. La boîte de dialogue du résultat indique le
+modèle choisi sous **Lens model**.
 
 #### Correction préservant le contenu
 
@@ -220,7 +225,7 @@ Pour les coefficients manuels ou pour ajuster finement le résultat après une c
 automatique, ouvre la boîte de dialogue de calibration d'objectif en cliquant sur **Configure** à
 côté de **Calibration d'objectif** dans les propriétés de la caméra. À partir de là, tu peux ajuster
 manuellement les coefficients de distorsion — ajuste finement les paramètres de distorsion radiale
-(k1–k3) et tangentielle (p1–p2).
+(k1–k6) et tangentielle (p1–p2).
 
 ### Étape 2.3 : Alignement d'image
 

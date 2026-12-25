@@ -614,3 +614,53 @@ def test_outside_view_setters_emit_signals():
     camera.outside_view_transparency = 0.5
     assert len(changed) == 3
     assert len(settings_changed) == 0
+
+
+def test_extended_distortion_round_trip():
+    camera = Camera("Test", "0")
+    coefficients = np.array([-0.9, 0.2, 0.006, -0.002, 1.0, -0.3, -0.8, 2.0])
+    result = CalibrationResult(
+        camera_matrix=np.eye(3),
+        distortion_coeffs=coefficients,
+        rms_error=0.5,
+        image_size=(640, 480),
+        num_frames_used=10,
+    )
+    assert result.uses_extended_model
+    camera.set_calibration_result(result)
+
+    restored = Camera.from_dict(camera.to_dict())
+
+    np.testing.assert_array_equal(
+        restored.get_distortion_coeffs(), coefficients
+    )
+    assert restored.extra == {}
+
+
+def test_standard_calibration_clears_extended_coefficients():
+    camera = Camera("Test", "0")
+    camera.distortion_k4 = 0.5
+    camera.distortion_k6 = 0.1
+    assert camera.get_distortion_coeffs().shape == (8,)
+    result = CalibrationResult(
+        camera_matrix=np.eye(3),
+        distortion_coeffs=np.array([-0.1, 0.05, 0.0, 0.0, 0.02]),
+        rms_error=0.5,
+        image_size=(640, 480),
+        num_frames_used=10,
+    )
+
+    camera.set_calibration_result(result)
+
+    assert camera.get_distortion_coeffs().shape == (5,)
+
+
+def test_config_without_extended_coefficients_loads_as_standard():
+    data = Camera("Test", "0").to_dict()
+    for key in ("distortion_k4", "distortion_k5", "distortion_k6"):
+        del data[key]
+    data["distortion_k1"] = -0.1
+
+    camera = Camera.from_dict(data)
+
+    assert camera.get_distortion_coeffs().tolist() == [-0.1, 0, 0, 0, 0]

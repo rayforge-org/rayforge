@@ -17,6 +17,9 @@ _DISTORTION_FIELDS = [
     ("distortion_k1", _("Radial 1 (k1)"), _("First order radial distortion")),
     ("distortion_k2", _("Radial 2 (k2)"), _("Second order radial distortion")),
     ("distortion_k3", _("Radial 3 (k3)"), _("Third order radial distortion")),
+    ("distortion_k4", _("Radial 4 (k4)"), _("Extended model, wide lenses")),
+    ("distortion_k5", _("Radial 5 (k5)"), _("Extended model, wide lenses")),
+    ("distortion_k6", _("Radial 6 (k6)"), _("Extended model, wide lenses")),
     (
         "distortion_p1",
         _("Tangential 1 (p1)"),
@@ -64,8 +67,8 @@ class LensCalibrationWidget(Gtk.Box):
         row = SpinRow(
             title,
             subtitle,
-            lower=-10.0,
-            upper=10.0,
+            lower=-1000.0,
+            upper=1000.0,
             step_increment=0.001,
             digits=4,
             numeric=True,

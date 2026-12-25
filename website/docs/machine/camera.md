@@ -198,7 +198,7 @@ distortion:
 
 - **Automatic** — capture frames of a printed calibration pattern; the wizard computes the
   distortion model for you
-- **Manual** — enter the radial (k1–k3) and tangential (p1–p2) coefficients by hand
+- **Manual** — enter the radial (k1–k6) and tangential (p1–p2) coefficients by hand
 - **Skip** — leave the distortion uncorrected; you can calibrate later
 
 #### Automatic Calibration
@@ -230,6 +230,10 @@ First choose a **Pattern Type**:
 4. When enough frames are captured, click **Calibrate**. The wizard shows the result — confirm with
    **Save Calibration** to apply it (only **Discard** throws the result away) — and the camera
    overlay now shows a corrected, straight image.
+
+When you capture at least 8 frames, the wizard also tries an extended lens model that suits
+wide-angle lenses better. It checks both models on frames left out of the calculation, and picks the
+extended one only if it holds up there. The result dialog shows which **Lens model** was chosen.
 
 #### Content-Preserving Correction
 
@@ -293,7 +297,7 @@ the choice.
 
 For manual coefficients or to fine-tune the result after an automatic calibration, open the lens
 calibration dialog by clicking **Configure** next to **Lens Calibration** in the camera properties.
-From here you can adjust the distortion coefficients manually — fine-tune the radial (k1–k3) and
+From here you can adjust the distortion coefficients manually — fine-tune the radial (k1–k6) and
 tangential (p1–p2) parameters.
 
 ### Step 2.3: Image Alignment

@@ -120,7 +120,7 @@ la distorsión:
 
 - **Automatic** — captura fotogramas de un patrón de calibración impreso; el asistente calcula el
   modelo de distorsión por ti
-- **Manual** — ingresa los coeficientes radiales (k1–k3) y tangenciales (p1–p2) manualmente
+- **Manual** — ingresa los coeficientes radiales (k1–k6) y tangenciales (p1–p2) manualmente
 - **Skip** — deja la distorsión sin corregir; puedes calibrar más tarde
 
 #### Calibración automática
@@ -153,6 +153,11 @@ Primero elige un **Pattern Type**:
 4. Cuando se hayan capturado suficientes fotogramas, haz clic en **Calibrate**. El asistente muestra
    el resultado — confírmalo con **Save Calibration** para aplicarlo (solo **Discard** descarta el
    resultado) — y la superposición de la cámara ahora muestra una imagen corregida y recta.
+
+A partir de 8 capturas, el asistente también prueba un modelo de lente extendido, más adecuado para
+lentes gran angular. Comprueba ambos modelos con capturas excluidas del cálculo y elige el extendido
+solo si también funciona bien en ellas. El diálogo de resultado muestra en **Lens model** qué modelo
+se eligió.
 
 #### Corrección que conserva el contenido
 
@@ -219,7 +224,7 @@ restricción; prefiérelos cuando puedas elegir.
 Para coeficientes manuales o para ajustar finamente el resultado después de una calibración
 automática, abre el diálogo de calibración de lente haciendo clic en **Configure** junto a **Lens
 Calibration** en las propiedades de la cámara. Desde aquí puedes ajustar los coeficientes de
-distorsión manualmente — ajusta finamente los parámetros radiales (k1–k3) y tangenciales (p1–p2).
+distorsión manualmente — ajusta finamente los parámetros radiales (k1–k6) y tangenciales (p1–p2).
 
 ### Paso 2.3: Alineación de imagen
 

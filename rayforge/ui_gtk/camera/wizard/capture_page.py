@@ -1,6 +1,7 @@
 """Camera wizard page: capture target frames and solve calibration."""
 
 import logging
+import threading
 from gettext import gettext as _
 
 from gi.repository import Adw, Gtk
@@ -8,6 +9,7 @@ from gi.repository import Adw, Gtk
 from ....camera.calibration.calibrator import CameraCalibrator
 from ....camera.calibration.result import CalibrationResult
 from ....camera.calibration.target import CalibrationTarget
+from ....shared.util.glib import idle_add
 from ..capture_surface import CalibrationCaptureSurface
 from .base_page import CameraWizardPage
 
@@ -26,6 +28,9 @@ class CapturePage(CameraWizardPage):
         self.calibrator: CameraCalibrator | None = None
         self._calibration_result: CalibrationResult | None = None
         self._calibration_applied = False
+        # Identifies the running solve, so a result that arrives after
+        # the user left the page is dropped.
+        self._solve_generation = 0
         self._capture_surface: CalibrationCaptureSurface | None = None
 
     @property
@@ -141,8 +146,10 @@ class CapturePage(CameraWizardPage):
             self._capture_surface.start()
         self._calibration_applied = False
         self._init_calibrator()
+        self._set_solving(False)
 
     def leave(self) -> None:
+        self._solve_generation += 1
         if self._capture_surface is not None:
             self._capture_surface.stop()
 
@@ -216,8 +223,54 @@ class CapturePage(CameraWizardPage):
     def _on_calibrate_clicked(self, button) -> None:
         if self.calibrator is None:
             return
-        resolution = self.controller.resolution
-        result = self.calibrator.calibrate(resolution)
+        self._solve_generation += 1
+        self._set_solving(True)
+        self._calibrate_async(
+            self.calibrator,
+            self.controller.resolution,
+            self._solve_generation,
+        )
+
+    def _calibrate_async(
+        self,
+        calibrator: CameraCalibrator,
+        resolution: tuple[int, int],
+        generation: int,
+    ) -> None:
+        """Solves the lens model off the UI thread.
+
+        Several models are fitted and compared, which takes long enough
+        to freeze the window.
+        """
+
+        def worker() -> None:
+            try:
+                result = calibrator.calibrate(resolution)
+            except Exception:
+                logger.exception("Error calibrating the lens")
+                result = None
+            idle_add(self._on_calibrated, generation, result)
+
+        threading.Thread(
+            target=worker, name="LensCalibration", daemon=True
+        ).start()
+
+    def _set_solving(self, solving: bool) -> None:
+        """Blocks changes to the captured frames while they are in use."""
+        self._capture_btn.set_sensitive(not solving)
+        self._clear_btn.set_sensitive(not solving)
+        if solving:
+            self._calibrate_btn.set_sensitive(False)
+            self.status_row.set_subtitle(_("Calibrating\u2026"))
+        else:
+            self._update_capture_status()
+
+    def _on_calibrated(
+        self, generation: int, result: CalibrationResult | None
+    ) -> None:
+        if generation != self._solve_generation or self.calibrator is None:
+            return
+        self._set_solving(False)
         if result is None:
             _ready, reason = self.calibrator.calibration_status()
             self.wizard.show_error(_("Calibration Failed"), reason)
@@ -229,6 +282,9 @@ class CapturePage(CameraWizardPage):
         if self._calibration_result is None:
             return
         result = self._calibration_result
+        model = _("Standard")
+        if result.uses_extended_model:
+            model = _("Extended (wide-angle)")
         dialog = Adw.MessageDialog(
             transient_for=self.wizard,
             modal=True,
@@ -236,10 +292,12 @@ class CapturePage(CameraWizardPage):
             body=_(
                 "RMS Error: {rms:.4f} pixels\n"
                 "Quality: {quality}\n"
+                "Lens model: {model}\n"
                 "Frames used: {frames}"
             ).format(
                 rms=result.rms_error,
                 quality=result.quality_rating.title(),
+                model=model,
                 frames=result.num_frames_used,
             ),
         )

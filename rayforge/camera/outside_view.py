@@ -19,15 +19,11 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
+from .distortion import radial_limit, radial_scale
+
 Pos = tuple[float, float]
 Area = tuple[Pos, Pos]
 
-# Upper bound for the normalized undistorted radius searched for the
-# limit of the distortion model.
-_RADIAL_SEARCH_MAX = 4.0
-_RADIAL_SEARCH_STEPS = 4000
-# Keep away from the radius where the distortion model folds back.
-_RADIAL_SAFETY = 0.98
 # Number of grid samples per axis used to measure lens coverage.
 _COVERAGE_SAMPLES = 512
 
@@ -187,24 +183,6 @@ def frame_coverage_extent(
     )
 
 
-def radial_limit(distortion: np.ndarray) -> float:
-    """
-    The largest normalized undistorted radius the radial distortion model
-    maps one-to-one.
-
-    Beyond this radius r * (1 + k1 r^2 + k2 r^4 + k3 r^6) stops growing,
-    so the model folds back and would mirror image content.
-    """
-    k1, k2, _p1, _p2, k3 = (list(np.ravel(distortion)) + [0.0] * 5)[:5]
-    r = np.linspace(0.0, _RADIAL_SEARCH_MAX, _RADIAL_SEARCH_STEPS)
-    r2 = r * r
-    slope = 1 + 3 * k1 * r2 + 5 * k2 * r2**2 + 7 * k3 * r2**3
-    folded = np.nonzero(slope <= 0)[0]
-    if folded.size == 0:
-        return math.inf
-    return float(r[folded[0]]) * _RADIAL_SAFETY
-
-
 def world_to_raw(
     H: np.ndarray,
     lens: LensModel,
@@ -235,13 +213,13 @@ def world_to_raw(
     output = lens.output_matrix()
     fx_out, fy_out = output[0, 0], output[1, 1]
     cx_out, cy_out = output[0, 2], output[1, 2]
-    k1, k2, p1, p2, k3 = (list(np.ravel(lens.distortion)) + [0.0] * 5)[:5]
+    p1, p2 = (list(np.ravel(lens.distortion)) + [0.0] * 4)[2:4]
     x = (u - cx_out) / fx_out
     y = (v - cy_out) / fy_out
     r2 = x * x + y * y
     limit = radial_limit(lens.distortion)
     valid &= r2 < limit * limit
-    radial = 1 + k1 * r2 + k2 * r2 * r2 + k3 * r2 * r2 * r2
+    radial = radial_scale(lens.distortion, r2)
     xd = x * radial + 2 * p1 * x * y + p2 * (r2 + 2 * x * x)
     yd = y * radial + p1 * (r2 + 2 * y * y) + 2 * p2 * x * y
 
@@ -290,18 +268,42 @@ def lens_remap_maps(
     Output pixels without a valid mapping point outside the frame, so
     they come out transparent.
     """
-    width_px, height_px = output_size
-    cols, rows = np.meshgrid(
-        np.arange(width_px, dtype=np.float64),
-        np.arange(height_px, dtype=np.float64),
+    pixel_to_ray = (
+        np.linalg.inv(lens.output_matrix())
+        @ H
+        @ output_to_world(output_size, area)
     )
-    T = output_to_world(output_size, area)
-    xs = T[0, 0] * cols + T[0, 2]
-    ys = T[1, 1] * rows + T[1, 2]
-    raw_x, raw_y, valid = world_to_raw(H, lens, xs, ys)
-    raw_x = np.where(valid, raw_x, -1.0).astype(np.float32)
-    raw_y = np.where(valid, raw_y, -1.0).astype(np.float32)
+    raw_x, raw_y = cv2.initUndistortRectifyMap(
+        lens.camera_matrix,
+        lens.distortion,
+        np.linalg.inv(pixel_to_ray),
+        np.eye(3),
+        output_size,
+        cv2.CV_32FC1,
+    )
+    invalid = ~_valid_pixels(pixel_to_ray, lens, output_size)
+    raw_x[invalid] = -1.0
+    raw_y[invalid] = -1.0
     return cv2.convertMaps(raw_x, raw_y, cv2.CV_16SC2)
+
+
+def _valid_pixels(
+    pixel_to_ray: np.ndarray, lens: LensModel, output_size: tuple[int, int]
+) -> np.ndarray:
+    """
+    Mask of output pixels in front of the camera and within the radius
+    the distortion model maps one-to-one.
+    """
+    width_px, height_px = output_size
+    matrix = pixel_to_ray.astype(np.float32)
+    cols = np.arange(width_px, dtype=np.float32)
+    rows = np.arange(height_px, dtype=np.float32)[:, None]
+    x, y, w = (row[0] * cols + (row[1] * rows + row[2]) for row in matrix)
+    valid = w > 1e-12
+    limit = radial_limit(lens.distortion)
+    if math.isfinite(limit):
+        valid &= x * x + y * y < (limit * w) ** 2
+    return valid
 
 
 def to_opaque_bgra(image: np.ndarray) -> np.ndarray:
