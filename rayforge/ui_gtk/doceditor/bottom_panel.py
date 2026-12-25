@@ -11,6 +11,7 @@ from ...context import get_context
 from ...core.panel_registry import bottom_panel_registry
 from ...logging_setup import ui_log_event_received
 from ...machine.cmd import MachineCmd
+from ...machine.driver.driver import is_position_known
 from ...machine.models.machine import Machine
 from ...shared.gcodeedit.viewer import GcodeViewer
 from ...shared.tasker import task_mgr
@@ -970,12 +971,29 @@ class BottomPanel(Gtk.Box):
         is_mcs = current_wcs == self.machine.machine_space_wcs
         can_zero = is_active and not is_mcs
         can_manual = not is_mcs
+        positionless = (
+            is_active and self.machine.driver.supports_positionless_zero
+        )
 
-        self.zero_x_btn.set_sensitive(can_zero)
-        self.zero_y_btn.set_sensitive(can_zero)
-        self.zero_z_btn.set_sensitive(can_zero)
+        can_zero_x = can_zero and (
+            positionless or is_position_known(Axis.X, m_pos)
+        )
+        can_zero_y = can_zero and (
+            positionless or is_position_known(Axis.Y, m_pos)
+        )
+        can_zero_z = can_zero and (
+            positionless or is_position_known(Axis.Z, m_pos)
+        )
+        can_zero_here = can_zero and (
+            positionless
+            or is_position_known(self.machine.available_axes, m_pos)
+        )
+
+        self.zero_x_btn.set_sensitive(can_zero_x)
+        self.zero_y_btn.set_sensitive(can_zero_y)
+        self.zero_z_btn.set_sensitive(can_zero_z)
         self.zero_z_btn.set_visible(self.machine.has_z_axis)
-        self.zero_here_btn.set_sensitive(can_zero)
+        self.zero_here_btn.set_sensitive(can_zero_here)
         self.edit_offsets_btn.set_sensitive(can_manual)
 
         self.update_position_menu_sensitivity()
@@ -986,7 +1004,28 @@ class BottomPanel(Gtk.Box):
             ).format(wcs=self.machine.machine_space_wcs_display_name)
         elif not is_active:
             msg = _("Machine must be connected to set Zero Here")
+        elif not can_zero_here:
+            msg = _("Cannot set work origin: machine position is unknown.")
         else:
             msg = _("Set current position as 0")
 
         self.zero_here_btn.set_tooltip_text(msg)
+
+        x_tip = (
+            _("Set current X position as 0 for active WCS")
+            if can_zero_x
+            else msg
+        )
+        y_tip = (
+            _("Set current Y position as 0 for active WCS")
+            if can_zero_y
+            else msg
+        )
+        z_tip = (
+            _("Set current Z position as 0 for active WCS")
+            if can_zero_z
+            else msg
+        )
+        self.zero_x_btn.set_tooltip_text(x_tip)
+        self.zero_y_btn.set_tooltip_text(y_tip)
+        self.zero_z_btn.set_tooltip_text(z_tip)

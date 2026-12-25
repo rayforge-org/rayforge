@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import raygeo.driver.octoprint
 from raygeo.driver.core.discovery.spec import DiscoverySpec, MdnsRecognizer
+from raygeo.ops.axis import Axis
 
 from ....context import RayforgeContext
 from ....core.varset import (
@@ -73,6 +74,7 @@ class OctoPrintDriver(NativeDriver):
     reports_granular_progress = False
     uses_gcode = True
     supports_probing = True
+    supports_positionless_zero = True
     # Advertised by OctoPrint's discovery plugin; used for network
     # device discovery. The TXT record's ``path`` key (the URL
     # prefix the server is mounted under, e.g. ``/`` or
@@ -176,6 +178,29 @@ class OctoPrintDriver(NativeDriver):
 
     def get_setting_vars(self) -> list["VarSet"]:
         return []
+
+    async def set_work_origin_here_without_position(self, axes: Axis) -> None:
+        """Zero the given axes at the current position with G92."""
+        axes &= self._machine.available_axes
+        if not axes:
+            return
+        if self._machine.pointer_alignment_enabled:
+            pointer_dx, pointer_dy = self._machine.get_pointer_offset()
+        else:
+            pointer_dx = pointer_dy = 0.0
+        values = {
+            Axis.X: -pointer_dx,
+            Axis.Y: -pointer_dy,
+            Axis.Z: 0.0,
+        }
+        words = []
+        for axis in (Axis.X, Axis.Y, Axis.Z):
+            if axes & axis:
+                value = self._to_machine_length(values[axis])
+                if value == 0:
+                    value = 0.0
+                words.append(f"{axis.name}{value:g}")
+        await self.execute_interactive_command("G92 " + " ".join(words))
 
     async def clear_alarm(self) -> None:
         """OctoPrint resets a firmware alarm with M999."""

@@ -701,6 +701,59 @@ class TestWcsOffset:
         assert await connected_driver.read_wcs_offsets() == {}
 
 
+class TestPositionlessZero:
+    def test_supports_positionless_zero(self):
+        assert OctoPrintDriver.supports_positionless_zero is True
+
+    @pytest.mark.asyncio
+    async def test_zero_all_axes_sends_g92(
+        self, connected_driver, octoprint_device
+    ):
+        await connected_driver.set_work_origin_here_without_position(
+            Axis.X | Axis.Y | Axis.Z
+        )
+        await wait_until(
+            lambda: {"command": "G92 X0 Y0 Z0"} in octoprint_device.commands
+        )
+
+    @pytest.mark.asyncio
+    async def test_zero_single_axis_sends_only_that_axis(
+        self, connected_driver, octoprint_device
+    ):
+        await connected_driver.set_work_origin_here_without_position(Axis.X)
+        await wait_until(
+            lambda: {"command": "G92 X0"} in octoprint_device.commands
+        )
+
+    @pytest.mark.asyncio
+    async def test_zero_without_axes_sends_nothing(
+        self, connected_driver, octoprint_device
+    ):
+        before = len(octoprint_device.commands)
+        await connected_driver.set_work_origin_here_without_position(
+            Axis.X & Axis.Y
+        )
+        assert len(octoprint_device.commands) == before
+
+    @pytest.mark.asyncio
+    async def test_pointer_alignment_zeroes_at_the_pointer_dot(
+        self, connected_driver, octoprint_device
+    ):
+        machine = connected_driver._machine
+        head = machine.get_default_laser_head()
+        assert head is not None
+        head.set_pointer_offset(12.0, -3.5)
+        head.set_pointer_offset_enabled(True)
+        machine.set_pointer_alignment(True)
+
+        await connected_driver.set_work_origin_here_without_position(
+            Axis.X | Axis.Y
+        )
+        await wait_until(
+            lambda: {"command": "G92 X-12 Y3.5"} in octoprint_device.commands
+        )
+
+
 class TestClearAlarm:
     @pytest.mark.asyncio
     async def test_clear_alarm(self, connected_driver, octoprint_device):
