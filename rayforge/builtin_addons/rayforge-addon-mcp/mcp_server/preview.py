@@ -10,8 +10,17 @@ gi.require_version("Graphene", "1.0")
 from gi.repository import Graphene, Gtk  # noqa: E402
 
 
+class NothingRenderedError(RuntimeError):
+    """The widget has no rendered content at this moment."""
+
+
 def snapshot_widget_png(widget: Gtk.Widget) -> bytes:
-    """Render a mapped widget to PNG bytes. Call on the main thread."""
+    """Render a mapped widget to PNG bytes. Call on the main thread.
+
+    GTK drops a widget's rendered content when a redraw is queued and
+    restores it with the next frame. Callers can retry after a
+    NothingRenderedError, as long as the main loop runs in between.
+    """
     width = widget.get_width()
     height = widget.get_height()
     if width <= 0 or height <= 0:
@@ -21,7 +30,7 @@ def snapshot_widget_png(widget: Gtk.Widget) -> bytes:
     paintable.snapshot(snapshot, width, height)
     node = snapshot.to_node()
     if node is None:
-        raise RuntimeError("The canvas rendered nothing")
+        raise NothingRenderedError("The canvas rendered nothing")
     native = widget.get_native()
     if native is None:
         raise RuntimeError("The canvas has no native surface")

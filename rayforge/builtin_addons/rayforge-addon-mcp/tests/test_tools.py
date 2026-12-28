@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 
 import pytest
 import pytest_asyncio
+from mcp_server import tools
+from mcp_server.preview import NothingRenderedError
 from mcp_server.protocol import McpProtocol, ToolRegistry
 from mcp_server.tools import ToolContext
 
@@ -354,3 +357,42 @@ async def test_set_step_accepts_the_laser_head_uid(tool_context):
 
     step = tool_context._find_step(added["uid"])
     assert step.selected_head_uid == laser.uid
+
+
+@pytest.mark.asyncio
+async def test_preview_waits_for_a_pending_redraw(tool_context, monkeypatch):
+    results = [NothingRenderedError(), NothingRenderedError(), b"png"]
+
+    def snapshot(_widget):
+        result = results.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(tools, "snapshot_widget_png", snapshot)
+    monkeypatch.setattr(tools, "PREVIEW_RETRY_DELAY", 0)
+
+    preview = await tool_context.preview({})
+
+    assert base64.b64decode(preview["png_base64"]) == b"png"
+    assert results == []
+
+
+@pytest.mark.asyncio
+async def test_preview_gives_up_when_nothing_renders(
+    tool_context, monkeypatch
+):
+    calls = []
+
+    def snapshot(widget):
+        calls.append(widget)
+        raise NothingRenderedError
+
+    monkeypatch.setattr(tools, "snapshot_widget_png", snapshot)
+    monkeypatch.setattr(tools, "PREVIEW_ATTEMPTS", 3)
+    monkeypatch.setattr(tools, "PREVIEW_RETRY_DELAY", 0)
+
+    with pytest.raises(RuntimeError, match="minimized or hidden"):
+        await tool_context.preview({})
+
+    assert len(calls) == 3

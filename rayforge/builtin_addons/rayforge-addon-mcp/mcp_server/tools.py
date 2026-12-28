@@ -35,12 +35,14 @@ from rayforge.core.workflow_registry import workflow_registry
 from rayforge.core.workpiece import WorkPiece
 from rayforge.doceditor.transform_cmd import TransformCmd
 
-from .preview import snapshot_widget_png
+from .preview import NothingRenderedError, snapshot_widget_png
 from .protocol import Tool
 
 logger = logging.getLogger(__name__)
 
 SETTLE_TIMEOUT = 60.0
+PREVIEW_ATTEMPTS = 40
+PREVIEW_RETRY_DELAY = 0.05
 MULTIPASS = "MultiPassTransformer"
 
 _EMPTY_SCHEMA: dict[str, Any] = {"type": "object", "properties": {}}
@@ -1129,11 +1131,25 @@ class ToolContext:
             settled = True
         except TimeoutError:
             logger.warning("The document did not settle before the preview")
-        png = await self._on_main(snapshot_widget_png, self.window.surface)
+        png = await self._snapshot_canvas()
         return {
             "png_base64": base64.b64encode(png).decode("ascii"),
             "settled": settled,
         }
+
+    async def _snapshot_canvas(self) -> bytes:
+        """Snapshot the canvas, waiting for a pending redraw to finish."""
+        for _attempt in range(PREVIEW_ATTEMPTS):
+            try:
+                return await self._on_main(
+                    snapshot_widget_png, self.window.surface
+                )
+            except NothingRenderedError:
+                await asyncio.sleep(PREVIEW_RETRY_DELAY)
+        raise RuntimeError(
+            "The canvas rendered nothing; the Rayforge window may be "
+            "minimized or hidden"
+        )
 
     async def save_project(self, args: dict[str, Any]) -> Any:
         path = Path(args["path"]).expanduser().resolve()
