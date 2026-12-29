@@ -175,7 +175,7 @@ class SvgVectorImporter(SvgImporterBase):
                     geometries_by_layer[None] = geo
 
         nodes, layer_node_ids = self._read_structure(
-            svg_str, spec, parse_result, target_layer_ids, geometries_by_layer
+            svg_str, spec, target_layer_ids, geometries_by_layer
         )
         return VectorizationResult(
             geometries_by_layer=geometries_by_layer,
@@ -188,16 +188,14 @@ class SvgVectorImporter(SvgImporterBase):
         self,
         svg_str: str,
         spec: PassthroughSpec,
-        parse_result: ParsingResult,
         target_layers: list[str],
         geometries_by_layer: dict[str | None, Geometry],
     ) -> tuple[list[ShapeGroup | Shape], dict[str | None, list[str]]]:
         """The file's nested groups, and the layers that cover each node.
 
-        Grouping a layer's shapes by color, or by the layer itself, is
-        the layer pass's job, so a ``<g>`` that is a layer is not
-        reported as a document group: a layer is already a layer. What it
-        holds is reported, in the layer's own order.
+        A ``<g>`` that is a layer is a group of the file too, so it is
+        reported as a document group, whether it holds groups or only
+        shapes.
 
         The tree is always read by top-level group. A layer source only
         decides which steps the imported parts get, never how the parts
@@ -216,19 +214,8 @@ class SvgVectorImporter(SvgImporterBase):
         except Exception:
             logger.exception("Could not read the SVG group structure")
             return [], {}
-        layer_ids = {layer.layer_id for layer in parse_result.layers}
         nodes: list[ShapeGroup | Shape] = []
         for root in roots:
-            if root.id in layer_ids and root.children:
-                # A layer holding groups is a group of the file too, so it
-                # becomes a group of the document, with the groups inside
-                # it. A layer that only holds shapes stays a flat layer,
-                # because it is then just the layer.
-                nodes.append(_group_node(root))
-                continue
-            if root.id in layer_ids:
-                _append_children(root, nodes)
-                continue
             if not root.id and not root.label:
                 # An unnamed top-level group is the wrapper a file puts
                 # around content no group holds, which is the ungrouped
@@ -433,19 +420,6 @@ def _cover_group(
     for layer_key in covering:
         _add_covered(covered, layer_key, _group_id(group))
     return covering
-
-
-def _append_children(
-    group: SvgGroup,
-    nodes: list[ShapeGroup | Shape],
-) -> None:
-    """Report what a layer holds, without reporting the layer itself.
-
-    The layer's own shapes come first, in the layer's order, then the
-    groups inside it as groups.
-    """
-    nodes.extend(_shape_nodes(group))
-    nodes.extend(_group_node(child) for child in group.children)
 
 
 def _shape_nodes(group: SvgGroup) -> list[Shape]:

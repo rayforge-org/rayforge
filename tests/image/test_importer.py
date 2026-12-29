@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from rayforge.core.group import Group
 from rayforge.core.import_spec import ImportSpec
 from rayforge.core.vectorization_spec import TraceSpec
 from rayforge.core.workpiece import WorkPiece
@@ -25,7 +26,7 @@ class TestImporter:
         assert payload.items is not None
         assert payload.items
         for item in payload.items:
-            assert isinstance(item, WorkPiece)
+            assert isinstance(item, Group)
         assert payload.source.source_file == svg_path
 
     def test_import_png_by_path_with_tracing(self, tests_root: Path):
@@ -52,7 +53,7 @@ class TestImporter:
         assert payload is not None
         assert payload.items
         for item in payload.items:
-            assert isinstance(item, WorkPiece)
+            assert isinstance(item, Group)
         # When importing from data, the source file defaults to "Untitled"
         assert payload.source.source_file.name == "Untitled"
 

@@ -130,11 +130,11 @@ def test_layer_separation_and_positioning():
     assert payload is not None
     assert len(payload.items) == 2
 
-    # Find workpieces by name to make test robust to order
+    # Find groups by name to make test robust to order
     wp1 = next(item for item in payload.items if item.name == "g1")
     wp2 = next(item for item in payload.items if item.name == "g2")
-    assert isinstance(wp1, WorkPiece)
-    assert isinstance(wp2, WorkPiece)
+    assert isinstance(wp1, Group)
+    assert isinstance(wp2, Group)
     assert [info.name for info in payload.source_layers] == ["g1", "g2"]
 
     # Position (0,0), Y-inverted: 100 - (0+10) = 90
@@ -410,11 +410,7 @@ def test_orphan_geometry_imported_as_own_layer():
     assert import_result is not None
     payload = import_result.payload
     assert payload is not None
-    by_name = {
-        item.name: item
-        for item in payload.items
-        if isinstance(item, WorkPiece)
-    }
+    by_name = {item.name: item for item in payload.items}
     assert set(by_name) == {"g1", "Ungrouped"}
     wp = by_name["Ungrouped"]
     assert isinstance(wp, WorkPiece)
@@ -620,6 +616,37 @@ SVG_TWO_CORNERS = b"""
   </g>
 </svg>
 """
+
+
+SVG_FLAT_LAYERS = b"""
+<svg width="40mm" height="40mm" viewBox="0 0 40 40"
+     xmlns="http://www.w3.org/2000/svg"
+     xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape">
+  <g inkscape:groupmode="layer" id="layer1" inkscape:label="Lines">
+    <path id="path1" d="M10 10 L30 30" stroke="#000000"/>
+    <path id="path2" d="M20 10 L35 25" stroke="#000000"/>
+  </g>
+  <g inkscape:groupmode="layer" id="layer2" inkscape:label="Cut">
+    <path id="path3" d="M0 0 H40 V40 H0 Z" stroke="#ff0000"/>
+  </g>
+</svg>
+"""
+
+
+@pytest.mark.parametrize("source", list(LayerSource))
+def test_a_layer_holding_only_shapes_is_a_group(source):
+    """The layer keeps its name and its paths, whatever the source."""
+    importer = SvgVectorImporter(SVG_FLAT_LAYERS, Path("layers.svg"))
+    result = importer.get_doc_items(
+        ImportSpec(PassthroughSpec(layer_source=source))
+    )
+    assert result is not None and result.payload is not None
+    items = result.payload.items
+    assert all(isinstance(item, Group) for item in items)
+    assert {i.name: [c.name for c in i.children] for i in items} == {
+        "Lines": ["path1", "path2"],
+        "Cut": ["path3"],
+    }
 
 
 class TestHiddenLayerNarrowsTheFrame:
