@@ -159,8 +159,9 @@ El popover y sus atajos están deshabilitados mientras la máquina está fuera d
 
 Haz clic en el icono de mover en la fila de Posición Actual (o presiona <kbd>Ctrl+M</kbd>) para
 armar el modo. El siguiente clic izquierdo en un espacio vacío del lienzo mueve la cabeza a ese
-punto, y el modo se desactiva automáticamente después. Hacer clic derecho cancela el modo sin mover
-la cabeza. Armar este modo desactiva Clic para Cero, y viceversa.
+punto, y el modo se desactiva automáticamente después. Pulsar y arrastrar (por ejemplo, para
+desplazar el lienzo) no mueve la cabeza. Hacer clic derecho cancela el modo sin mover la cabeza.
+Armar este modo desactiva Clic para Cero, y viceversa.
 
 ### Mover la Cabeza Aquí
 
@@ -399,7 +400,8 @@ El Panel Inferior se adapta a las capacidades de tu máquina:
 Cuando los límites suaves están habilitados en tu perfil de máquina:
 
 - Los botones muestran advertencia naranja al acercarse a los límites
-- El movimiento se limita automáticamente para prevenir exceder los límites
+- El desplazamiento se detiene en los límites y los movimientos absolutos a destinos fuera de ellos
+  se rechazan
 - Proporciona retroalimentación visual para prevenir choques
 
 ### Estado de Conexión

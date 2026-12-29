@@ -153,8 +153,9 @@ O popover e seus atalhos ficam desativados enquanto a máquina estiver offline.
 
 Clique no ícone de mover na linha Posição Atual (ou pressione <kbd>Ctrl+M</kbd>) para ativar o modo.
 O próximo clique com o botão esquerdo em um espaço vazio da tela move a cabeça para esse ponto, e o
-modo é desativado automaticamente em seguida. Um clique com o botão direito cancela o modo sem mover
-a cabeça. Ativar este modo desativa o Clique para Zero, e vice-versa.
+modo é desativado automaticamente em seguida. Pressionar e arrastar (por exemplo, para mover a tela)
+não move a cabeça. Um clique com o botão direito cancela o modo sem mover a cabeça. Ativar este modo
+desativa o Clique para Zero, e vice-versa.
 
 ### Mover Cabeça para Aqui
 
@@ -388,7 +389,7 @@ O Painel Inferior adapta-se às capacidades da sua máquina:
 Quando limites de software estão habilitados no seu perfil de máquina:
 
 - Botões mostram aviso laranja ao se aproximar dos limites
-- Movimento é automaticamente limitado para prevenir exceder limites
+- O jog para nos limites e movimentos absolutos para destinos fora deles são recusados
 - Fornece feedback visual para prevenir colisões
 
 ### Status de Conexão

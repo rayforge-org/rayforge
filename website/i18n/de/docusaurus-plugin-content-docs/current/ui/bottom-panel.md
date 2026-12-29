@@ -153,9 +153,9 @@ Das Popover und seine Verknüpfungen sind deaktiviert, solange die Maschine offl
 
 Klicke auf das Verschieben-Symbol in der Zeile „Aktuelle Position" (oder drücke <kbd>Strg+M</kbd>),
 um den Modus zu aktivieren. Der nächste Linksklick auf eine freie Stelle der Canvas bewegt den Kopf
-zu diesem Punkt, und der Modus wird danach automatisch deaktiviert. Ein Rechtsklick bricht den Modus
-ab, ohne den Kopf zu bewegen. Das Aktivieren dieses Modus deaktiviert „Klicken zum Nullen" und
-umgekehrt.
+zu diesem Punkt, und der Modus wird danach automatisch deaktiviert. Drücken und Ziehen (etwa zum
+Verschieben der Canvas) bewegt den Kopf nicht. Ein Rechtsklick bricht den Modus ab, ohne den Kopf zu
+bewegen. Das Aktivieren dieses Modus deaktiviert „Klicken zum Nullen" und umgekehrt.
 
 ### Kopf hierher bewegen
 
@@ -393,7 +393,7 @@ Das untere Panel passt sich an die Fähigkeiten deiner Maschine an:
 Wenn Software-Endschalter in deinem Maschinenprofil aktiviert sind:
 
 - Schaltflächen zeigen orangefarbene Warnung wenn Grenzen erreicht werden
-- Bewegung wird automatisch begrenzt um das Überschreiten von Grenzen zu verhindern
+- Joggen stoppt an den Grenzen und absolute Fahrten zu Zielen außerhalb werden abgelehnt
 - Bietet visuelles Feedback um Abstürze zu verhindern
 
 ### Verbindungsstatus

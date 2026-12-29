@@ -158,8 +158,8 @@ The popover and its shortcuts are disabled while the machine is offline.
 
 Click the move icon in the Current Position row (or press <kbd>Ctrl+M</kbd>) to arm the mode. The
 next left-click on empty canvas space moves the head to that point, and the mode then deactivates
-automatically. Right-clicking cancels the mode without moving the head. Arming this mode deactivates
-Click to Zero, and vice versa.
+automatically. Pressing and dragging does not move the head. Right-clicking cancels the mode without
+moving the head. Arming this mode deactivates Click to Zero, and vice versa.
 
 ### Move Head Here
 
@@ -390,7 +390,7 @@ The Bottom Panel adapts to your machine's capabilities:
 When soft limits are enabled in your machine profile:
 
 - Buttons show orange warning when approaching limits
-- Movement is automatically limited to prevent exceeding bounds
+- Jogging stops at the limits and absolute moves to out-of-bounds targets are refused
 - Provides visual feedback to prevent crashes
 
 ### Connection Status

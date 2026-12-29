@@ -2735,6 +2735,61 @@ class TestJogDelegation:
         assert isolated_machine.would_jog_exceed_limits(Axis.X, -10.0) is True
         assert isolated_machine.would_jog_exceed_limits(Axis.X, 10.0) is False
 
+    def test_absolute_move_limit_check_ignores_wcs_offset(
+        self, isolated_machine: Machine
+    ):
+        """Absolute command targets are checked in physical machine space.
+
+        The command carries the active WCS offset that the firmware adds
+        back to reach the machine position, so an absolute work-coordinate
+        target must convert to the same machine frame as
+        ``get_soft_limits()`` and the jog check. This mirrors the reversed,
+        G54-zeroed GRBL setup from issue #1076.
+        """
+        isolated_machine.set_axis_extents(395, 395)
+        isolated_machine.set_reverse_x_axis(True)
+        isolated_machine.set_reverse_y_axis(True)
+        isolated_machine.set_soft_limits(0.0, 0.0, 395.0, 395.0)
+        isolated_machine.update_wcs_offsets_batch(
+            {"G54": (-292.0, -341.0, 0.0)}
+        )
+
+        # G54 work position (5, 124) is machine position (-287, -217),
+        # comfortably inside the reversed [-395, 0] bed: allowed.
+        assert (
+            isolated_machine.would_absolute_move_exceed_soft_limits(5.0, 124.0)
+            is False
+        )
+
+        # Same work Y, but X targets past the far (-412) and near (+8)
+        # machine limits after the firmware adds the G54 offset.
+        assert (
+            isolated_machine.would_absolute_move_exceed_soft_limits(
+                -120.0, 124.0
+            )
+            is True
+        )
+        assert (
+            isolated_machine.would_absolute_move_exceed_soft_limits(
+                300.0, 124.0
+            )
+            is True
+        )
+
+    def test_disabled_soft_limits_skip_absolute_move_check(
+        self, isolated_machine: Machine
+    ):
+        """With soft limits off, no absolute target is rejected."""
+        isolated_machine.set_axis_extents(395, 395)
+        isolated_machine.set_soft_limits_enabled(False)
+
+        assert (
+            isolated_machine.would_absolute_move_exceed_soft_limits(
+                5000.0, 5000.0
+            )
+            is False
+        )
+
     def test_disabled_soft_limits_skip_limit_check(
         self, isolated_machine: Machine
     ):

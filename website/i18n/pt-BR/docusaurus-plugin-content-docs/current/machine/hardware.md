@@ -92,10 +92,12 @@ dos eixos menos as margens.
 
 ## Limites de Software
 
-Limites de segurança configuráveis para mover a cabeça da máquina. Quando habilitados, os controles
-de jog impedirão movimento fora desses limites. Quando desabilitados, o jog não é limitado.
+Limites de segurança configuráveis para mover a cabeça da máquina. Quando habilitados, o jog para
+nesses limites e movimentos absolutos (Mover para Posição, Clicar na Tela para Mover a Cabeça, Mover
+Cabeça para Aqui) cujo destino esteja fora deles são recusados. Quando desabilitados, o movimento
+não é limitado.
 
-- **Habilitar Limites de Software**: Ativa ou desativa a verificação dos limites de jog
+- **Habilitar Limites de Software**: Ativa ou desativa a verificação dos limites
 - **X/Y Distância Mín da Origem**: Distância mínima permitida do canto da origem em cada eixo
 - **X/Y Distância Máx da Origem**: Distância máxima permitida do canto da origem em cada eixo
 

@@ -771,13 +771,38 @@ class MachineCmd:
         Adds a task to move to an absolute position.
 
         The speed is given in mm/min; when None the driver applies its
-        default move speed.
+        default move speed. Targets outside the configured soft limits
+        are rejected and no move is scheduled, matching the protection
+        jogging already applies.
         """
         driver = machine.driver
-        if driver:
-            self._editor.task_manager.add_coroutine(
-                lambda ctx: driver.move_to(x, y, z, speed), key="move-to"
+        if not driver:
+            return
+
+        if machine.would_absolute_move_exceed_soft_limits(x, y):
+            x_min, y_min, x_max, y_max = machine.get_soft_limits()
+            logger.warning(
+                "Refusing absolute move to (%.3f, %.3f): outside soft "
+                "limits X [%.3f, %.3f], Y [%.3f, %.3f].",
+                x,
+                y,
+                x_min,
+                x_max,
+                y_min,
+                y_max,
             )
+            self._editor.notification_requested.send(
+                self,
+                message=_(
+                    "Move cancelled: the target is outside the "
+                    "machine's configured soft limits."
+                ),
+            )
+            return
+
+        self._editor.task_manager.add_coroutine(
+            lambda ctx: driver.move_to(x, y, z, speed), key="move-to"
+        )
 
 
 def _warn_if_frame_exceeds_travel(

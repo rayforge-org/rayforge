@@ -92,12 +92,12 @@ l'étendue des axes moins les marges.
 
 ## Limites Logicielles
 
-Limites de sécurité configurables pour le déplacement de la tête machine. Lorsqu'activées, les
-commandes de déplacement empêcheront tout mouvement en dehors de ces limites. Lorsqu'elles sont
-désactivées, le déplacement n'est pas limité.
+Limites de sécurité configurables pour le déplacement de la tête machine. Lorsqu'activées, le
+déplacement s'arrête à ces limites et les déplacements absolus (« Aller à la position », « Clic sur
+le canevas pour déplacer la tête », « Déplacer la tête ici ») dont la cible se trouve au-delà sont
+refusés. Lorsqu'elles sont désactivées, le mouvement n'est pas limité.
 
-- **Activer les Limites Logicielles** : Active ou désactive la vérification des limites de
-  déplacement
+- **Activer les Limites Logicielles** : Active ou désactive la vérification des limites
 - **X/Y Distance Min de l'Origine** : Distance minimale depuis le coin de l'origine pour chaque axe
 - **X/Y Distance Max de l'Origine** : Distance maximale depuis le coin de l'origine pour chaque axe
 
