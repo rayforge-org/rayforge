@@ -64,11 +64,11 @@ import sys
 
 env = pathlib.Path(sys.argv[1])
 dev_prefixes = (
-    "rust", "cargo", "gcc_impl", "gcc_linux-64", "gxx_impl",
-    "gxx_linux-64", "gfortran_impl", "gfortran_linux-64",
+    "rust", "cargo", "gcc_impl", "gcc_linux-", "gxx_impl",
+    "gxx_linux-", "gfortran_impl", "gfortran_linux-",
     "libgcc-devel", "libstdcxx-devel", "binutils_impl",
-    "binutils_linux-64", "ld_impl", "sysroot_linux-64",
-    "kernel-headers_linux-64", "patchelf",
+    "binutils_linux-", "ld_impl", "sysroot_linux-",
+    "kernel-headers_linux-", "patchelf",
 )
 removed = []
 for record in sorted((env / "conda-meta").glob("*.json")):

@@ -74,7 +74,10 @@ function findReleaseAsset({ release, os, linuxMethod, windowsMethod, macosMethod
       );
     }
     if (linuxMethod === 'appimage') {
-      return assets.find((a) => a?.name?.endsWith('.AppImage'));
+      return assets.find((a) => a?.name?.endsWith('-x86_64.AppImage'));
+    }
+    if (linuxMethod === 'appimage-arm') {
+      return assets.find((a) => a?.name?.endsWith('-aarch64.AppImage'));
     }
     return null;
   }
@@ -321,6 +324,11 @@ function LinuxAppImageInstall({ latestRelease }) {
     os: 'linux',
     linuxMethod: 'appimage',
   });
+  const armAsset = findReleaseAsset({
+    release: latestRelease,
+    os: 'linux',
+    linuxMethod: 'appimage-arm',
+  });
   const downloadUrl =
     asset?.browser_download_url ||
     `https://github.com/${GITHUB_REPO}/releases/latest`;
@@ -344,6 +352,13 @@ function LinuxAppImageInstall({ latestRelease }) {
               <strong><Translate id="install.downloadFromGithub">Download from GitHub Releases</Translate></strong>
             </a>
           </p>
+          {armAsset && (
+            <p>
+              <a href={armAsset.browser_download_url} target="_blank" rel="noopener noreferrer">
+                <Translate id="install.appimage.downloadArm">Download for 64-bit ARM (Raspberry Pi 4)</Translate>
+              </a>
+            </p>
+          )}
         </div>
       </div>
 
