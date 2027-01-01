@@ -123,6 +123,11 @@ class DragDropCmd:
 
     def _on_drag_accept(self, drop_target, drop):
         formats = drop.get_formats()
+        # Only accept drags that offer COPY.  The transfer below always
+        # finishes with COPY, so accepting any other action would leave the
+        # source with an invalid result.
+        if not (drop.get_actions() & Gdk.DragAction.COPY):
+            return False
         return (
             formats.contain_gtype(Gio.File)
             or formats.contain_gtype(Gdk.FileList)
@@ -243,43 +248,54 @@ class DragDropCmd:
         world_x_mm, world_y_mm = user_data
         pos = (world_x_mm, world_y_mm)
 
+        success = False
         try:
-            value = self._unwrap_drop_value(drop.read_value_finish(result))
-        except GLib.Error as e:
-            logger.warning(f"Failed to read dropped file value: {e}")
-            value = None
+            try:
+                value = self._unwrap_drop_value(drop.read_value_finish(result))
+            except GLib.Error as e:
+                logger.warning(f"Failed to read dropped file value: {e}")
+                value = None
 
-        files = (
-            self._extract_files_from_drop_value(value)
-            if value is not None
-            else []
-        )
-        if files:
-            logger.info(
-                f"Processing file drop at world coords "
-                f"({world_x_mm:.2f}, {world_y_mm:.2f}) mm"
+            files = (
+                self._extract_files_from_drop_value(value)
+                if value is not None
+                else []
             )
-            file_infos = self._get_file_infos(files)
-            self._import_dropped_files(file_infos, pos)
-            drop.finish(Gdk.DragAction.COPY if file_infos else 0)
-        else:
-            drop.finish(0)
+            if files:
+                logger.info(
+                    f"Processing file drop at world coords "
+                    f"({world_x_mm:.2f}, {world_y_mm:.2f}) mm"
+                )
+                file_infos = self._get_file_infos(files)
+                self._import_dropped_files(file_infos, pos)
+                success = bool(file_infos)
+        except Exception:
+            logger.exception("Failed to import dropped files")
+            success = False
+        finally:
+            drop.finish(Gdk.DragAction.COPY if success else Gdk.DragAction(0))
 
     def _on_asset_drop_ready(self, drop, result, user_data):
         world_x_mm, world_y_mm = user_data
         pos = (world_x_mm, world_y_mm)
 
+        success = False
         try:
-            value = self._unwrap_drop_value(drop.read_value_finish(result))
-        except GLib.Error as e:
-            logger.warning(f"Failed to read dropped asset value: {e}")
-            value = None
+            try:
+                value = self._unwrap_drop_value(drop.read_value_finish(result))
+            except GLib.Error as e:
+                logger.warning(f"Failed to read dropped asset value: {e}")
+                value = None
 
-        if not isinstance(value, str):
-            value = str(value) if value is not None else ""
+            if not isinstance(value, str):
+                value = str(value) if value is not None else ""
 
-        success = bool(value) and self._handle_asset_drop(value, pos)
-        drop.finish(Gdk.DragAction.COPY if success else 0)
+            success = bool(value) and self._handle_asset_drop(value, pos)
+        except Exception:
+            logger.exception("Failed to import dropped asset")
+            success = False
+        finally:
+            drop.finish(Gdk.DragAction.COPY if success else Gdk.DragAction(0))
 
     def _handle_asset_drop(
         self, data: str, position_mm: tuple[float, float]
