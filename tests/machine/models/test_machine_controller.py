@@ -82,6 +82,39 @@ class TestMachineController:
         assert hasattr(controller, "command_status_changed")
         assert hasattr(controller, "wcs_updated")
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("method_name", ["set_power", "set_focus_power"])
+    async def test_power_signals_are_scheduled_on_main_thread(
+        self, lite_context, method_name
+    ):
+        machine = Machine(lite_context)
+        lite_context.machine_mgr.add_machine(machine)
+        scheduled = []
+
+        def scheduler(callback, *args, **kwargs):
+            scheduled.append((callback, args, kwargs))
+
+        controller = MachineController(machine, lite_context, scheduler)
+        scheduled.clear()
+        head = machine.heads[0]
+
+        await getattr(controller, method_name)(head, 0.25)
+
+        assert len(scheduled) == 1
+        callback, args, kwargs = scheduled[0]
+        assert callback == controller.laser_power_changed.send
+        assert args == (controller,)
+        assert kwargs == {"head": head, "percent": 0.25}
+
+        events = []
+
+        def record_power_change(sender, **event_kwargs):
+            events.append((sender, event_kwargs))
+
+        controller.laser_power_changed.connect(record_power_change)
+        callback(*args, **kwargs)
+        assert events == [(controller, {"head": head, "percent": 0.25})]
+
 
 @pytest.mark.usefixtures("lite_context")
 class TestDriverRebuildDebounce:

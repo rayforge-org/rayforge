@@ -36,7 +36,7 @@ from ..pipeline.artifact import JobArtifact
 from ..pipeline.artifact.encoded import MachineCodeOpMap
 from ..pipeline.artifact.handle import BaseArtifactHandle
 from ..shared.tasker import task_mgr
-from ..shared.util.glib import idle_add
+from ..shared.util.glib import idle_add, is_main_thread
 from ..shared.util.time_format import format_hours_to_hm
 from ..updater import AppUpdateChecker
 from ..usage import get_usage_tracker
@@ -170,6 +170,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._canvas_selection_uids: set[str] = set()
         self._empty_selection_source_id: int = 0
         self._3d_scene_update_source_id: int | None = None
+        self._ui_refresh_disconnected = False
         self._recent_manager_handler_id: int = 0
         self.canvas3d: Canvas3D | None = None
         self._canvas3d_vis_overlay: VisibilityOverlay | None = None
@@ -596,7 +597,6 @@ class MainWindow(Adw.ApplicationWindow):
         context.machine_mgr.machine_removed.connect(self._update_machines_menu)
         context.machine_mgr.machine_updated.connect(self._update_machines_menu)
         self._task_refresh_queued = False
-        self._task_refresh_disconnected = False
         self._latest_tasks: list = []
         task_mgr.tasks_updated.connect(self.on_running_tasks_changed)
         self.needs_homing = (
@@ -1143,6 +1143,12 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _on_job_future_done(self, future: Future):
         """Callback for when the job submission task completes or fails."""
+        if self._ui_refresh_disconnected:
+            return
+        if not is_main_thread():
+            idle_add(self._on_job_future_done, future)
+            return
+
         try:
             # Check for exceptions during job assembly or submission.
             future.result()
@@ -2066,7 +2072,7 @@ class MainWindow(Adw.ApplicationWindow):
         task_mgr.tasks_updated.disconnect(self.on_running_tasks_changed)
         # A refresh that the main loop still has queued must not touch
         # the window that is going away.
-        self._task_refresh_disconnected = True
+        self._ui_refresh_disconnected = True
         self._task_refresh_queued = False
         self._latest_tasks = []
         self._disconnect_machine_signals()
@@ -2231,7 +2237,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _apply_task_state(self):
         """Refreshes the actions and the status line for the latest tasks."""
         self._task_refresh_queued = False
-        if self._task_refresh_disconnected:
+        if self._ui_refresh_disconnected:
             return
         self._update_actions_and_ui()
         self._update_status_message(self._latest_tasks)
@@ -2254,6 +2260,12 @@ class MainWindow(Adw.ApplicationWindow):
         self._status_message_label.set_visible(bool(status_text))
 
     def _update_actions_and_ui(self):
+        if self._ui_refresh_disconnected:
+            return
+        if not is_main_thread():
+            idle_add(self._update_actions_and_ui)
+            return
+
         config = get_context().config
         active_machine = config.machine
         am = self.action_manager
