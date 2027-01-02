@@ -1,6 +1,7 @@
 # flake8: noqa: E402
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from typing import cast
 
 import pytest
@@ -17,6 +18,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Gio, Gtk
 
+from rayforge.ui_gtk import actions as actions_module
 from rayforge.ui_gtk.action_registry import ActionRegistry
 from rayforge.ui_gtk.actions import ActionExtensionRegistry, ActionManager
 
@@ -153,6 +155,30 @@ def test_update_predicated_actions_isolates_failing_predicate(monkeypatch):
 
     _make_manager()._update_predicated_actions()
     assert good.get_enabled() is True
+
+
+def test_action_state_refresh_from_worker_thread_is_deferred(monkeypatch):
+    queued = []
+    monkeypatch.setattr(
+        actions_module,
+        "idle_add",
+        lambda callback, *args, **kwargs: queued.append(
+            (callback, args, kwargs)
+        ),
+    )
+    manager = _make_manager()
+    manager._cleaned_up = False
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        executor.submit(
+            manager.update_action_states, "sender", changed=True
+        ).result()
+
+    assert len(queued) == 1
+    callback, args, kwargs = queued[0]
+    assert callback == manager.update_action_states
+    assert args == ("sender",)
+    assert kwargs == {"changed": True}
 
 
 def test_release_window_detaches_window_and_drops_actions():

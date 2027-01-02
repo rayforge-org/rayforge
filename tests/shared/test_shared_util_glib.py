@@ -1,4 +1,10 @@
-from rayforge.shared.util.glib import DebounceMixin, falsify
+import threading
+
+from rayforge.shared.util.glib import (
+    DebounceMixin,
+    falsify,
+    is_main_thread,
+)
 
 
 class TestFalsify:
@@ -37,6 +43,23 @@ class TestFalsify:
         result = falsify(callback)
 
         assert result is False
+
+
+class TestMainThreadCheck:
+    def test_reports_test_thread_as_main(self):
+        assert is_main_thread() is True
+
+    def test_reports_worker_thread_as_background(self):
+        result = []
+
+        def check_thread():
+            result.append(is_main_thread())
+
+        thread = threading.Thread(target=check_thread)
+        thread.start()
+        thread.join()
+
+        assert result == [False]
 
 
 class TestDebounceMixin:

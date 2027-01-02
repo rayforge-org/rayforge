@@ -14,6 +14,7 @@ from ..core.stock import StockItem
 from ..core.workpiece import WorkPiece
 from ..doceditor.array import ArrayMode
 from ..doceditor.layout.registry import layout_registry
+from ..shared.util.glib import idle_add, is_main_thread
 from .action_registry import MenuPlacement, ToolbarPlacement, action_registry
 from .array_dialog import (
     CircularArrayDialog,
@@ -224,6 +225,7 @@ class ActionManager:
         self.actions: dict[str, Gio.SimpleAction] = {}
         self._action_handlers: list[tuple[Gio.SimpleAction, int]] = []
         self._shortcut_controller: Gtk.ShortcutController | None = None
+        self._cleaned_up = False
         self._layout_shortcuts: list[Gtk.Shortcut] = []
         # A convenient alias to the central controller
         self.editor = self.win.doc_editor
@@ -571,6 +573,12 @@ class ActionManager:
 
     def update_action_states(self, *args, **kwargs):
         """Updates the enabled state of actions based on document state."""
+        if self._cleaned_up:
+            return
+        if not is_main_thread():
+            idle_add(self.update_action_states, *args, **kwargs)
+            return
+
         self.actions["add-stock"].set_enabled(True)
 
         is_unsaved = not self.editor.is_saved
@@ -1078,6 +1086,7 @@ class ActionManager:
 
     def cleanup(self):
         """Releases actions and signal connections before the window dies."""
+        self._cleaned_up = True
         action_registry.changed.disconnect(self._on_action_registry_changed)
         self._disconnect_doc_signals()
         self.win.surface.selection_changed.disconnect(

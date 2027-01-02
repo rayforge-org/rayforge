@@ -1,3 +1,4 @@
+import threading
 from collections.abc import Callable
 from typing import Any
 
@@ -18,6 +19,11 @@ def idle_add(func, *args, **kwargs):
     Wrapper for GLib.idle_add to support multiple args and kwargs.
     """
     GLib.idle_add(lambda: falsify(func, *args, **kwargs))
+
+
+def is_main_thread() -> bool:
+    """Return whether the caller runs on the GTK application thread."""
+    return threading.current_thread() is threading.main_thread()
 
 
 class DebounceMixin:

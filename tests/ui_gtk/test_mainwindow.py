@@ -6,6 +6,7 @@ import os
 import sys
 import threading
 import time
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import PropertyMock
 
@@ -883,6 +884,57 @@ def test_a_refresh_queued_before_teardown_touches_nothing(
 
     refresh.assert_not_called()
     status.assert_not_called()
+
+
+@pytest.mark.ui
+def test_machine_job_completion_marshals_action_refresh_to_main_thread(
+    app_and_window, mocker
+):
+    _app, win = app_and_window
+    future = Future()
+    mocker.patch.object(
+        mainwindow_module.asyncio,
+        "run_coroutine_threadsafe",
+        return_value=future,
+    )
+    idle_add = mocker.patch.object(mainwindow_module, "idle_add")
+    refresh = mocker.patch.object(win, "_update_actions_and_ui")
+
+    win._run_machine_job(None)
+    thread = threading.Thread(target=future.set_result, args=(None,))
+    thread.start()
+    thread.join()
+
+    refresh.assert_not_called()
+    idle_add.assert_called_once_with(win._on_job_future_done, future)
+
+    callback, callback_future = idle_add.call_args.args
+    callback(callback_future)
+    refresh.assert_called_once_with()
+
+
+@pytest.mark.ui
+def test_action_refresh_from_worker_thread_is_deferred(app_and_window, mocker):
+    _app, win = app_and_window
+    context = get_context()
+    machine = _add_machine(
+        context.machine_mgr, context, "Worker refresh machine"
+    )
+    context.config.set_machine(machine)
+    process_events_for_duration(0.1)
+
+    can_generate = mocker.patch.object(
+        win.doc_editor.pipeline,
+        "can_generate_job",
+        side_effect=AssertionError("Action refresh ran on a worker thread"),
+    )
+    idle_add = mocker.patch.object(mainwindow_module, "idle_add")
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        executor.submit(win._update_actions_and_ui).result()
+
+    can_generate.assert_not_called()
+    idle_add.assert_called_once_with(win._update_actions_and_ui)
 
 
 @pytest.mark.ui
