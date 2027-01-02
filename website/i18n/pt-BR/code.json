@@ -1067,6 +1067,9 @@
   "install.appimage.downloadAppImage": {
     "message": "Baixar o AppImage"
   },
+  "install.appimage.downloadArm": {
+    "message": "Baixar para ARM de 64 bits (Raspberry Pi 4)"
+  },
   "install.downloadFromGithub": {
     "message": "Baixar do GitHub Releases"
   },

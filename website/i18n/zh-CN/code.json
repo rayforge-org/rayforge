@@ -1067,6 +1067,9 @@
   "install.appimage.downloadAppImage": {
     "message": "下载 AppImage"
   },
+  "install.appimage.downloadArm": {
+    "message": "下载 64 位 ARM 版（Raspberry Pi 4）"
+  },
   "install.downloadFromGithub": {
     "message": "从 GitHub Releases 下载"
   },

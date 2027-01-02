@@ -992,6 +992,9 @@
   "install.appimage.downloadAppImage": {
     "message": "AppImage डाउनलोड करें"
   },
+  "install.appimage.downloadArm": {
+    "message": "64-बिट ARM (Raspberry Pi 4) के लिए डाउनलोड करें"
+  },
   "install.downloadFromGithub": {
     "message": "GitHub Releases से डाउनलोड करें"
   },

@@ -1067,6 +1067,9 @@
   "install.appimage.downloadAppImage": {
     "message": "Завантажити AppImage"
   },
+  "install.appimage.downloadArm": {
+    "message": "Завантажити для 64-бітної ARM (Raspberry Pi 4)"
+  },
   "install.downloadFromGithub": {
     "message": "Завантажити з GitHub Releases"
   },
