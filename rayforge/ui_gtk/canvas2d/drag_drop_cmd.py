@@ -12,7 +12,7 @@ from gettext import gettext as _
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 from raygeo.geo import Matrix
 
 from ...context import get_context
@@ -51,7 +51,7 @@ class DragDropCmd:
         self.surface = surface
         self._drop_overlay_label: Gtk.Label | None = None
 
-        self._drop_target: Gtk.DropTarget | None = None
+        self._drop_target: Gtk.DropTarget | Gtk.DropTargetAsync | None = None
 
         self._apply_drop_overlay_css()
 
@@ -79,31 +79,77 @@ class DragDropCmd:
                 display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
             )
 
-    def setup_drop_targets(self):
+    def setup_drop_targets(self, target_widget=None):
         """
         Configure the canvas to accept file drops for importing.
+
+        Uses a ``Gtk.DropTargetAsync`` instead of the synchronous
+        ``Gtk.DropTarget``.  The synchronous controller keeps a single
+        ``GdkDrop`` object across crossing events and, on X11/KWin, can
+        get out of sync with the GDK drop that motion events refer to
+        (see GNOME/gtk#8201 and GNOME/gtk!8894).  The asynchronous
+        controller clears its drop reference as soon as the drop starts
+        and finishes the transfer itself, which is the supported way to
+        receive drops on X11.
+
         Supports local files and file lists, as well as internal asset
         UIDs (Strings) for generic asset drops.
-
-        Uses a single DropTarget with multiple GTypes. Gio.File is
-        listed first so that external file drags (which may offer both
-        text/uri-list and Gio.File) are always received as file objects
-        rather than strings.
         """
-        self._drop_target = Gtk.DropTarget.new(Gio.File, Gdk.DragAction.COPY)
-        self._drop_target.set_gtypes([Gio.File, Gdk.FileList, str])
+        target = target_widget if target_widget is not None else self.surface
+
+        # Build the accepted GType set.  Gio.File is listed first so that
+        # external file drags are received as file objects where possible,
+        # but the drop handler prefers Gdk.FileList to preserve multiple
+        # files.
+        builder = Gdk.ContentFormatsBuilder()
+        builder.add_gtype(Gio.File)
+        builder.add_gtype(Gdk.FileList)
+        builder.add_gtype(str)
+        formats = builder.to_formats()
+
+        self._drop_target = Gtk.DropTargetAsync.new(
+            formats, Gdk.DragAction.COPY
+        )
+        self._drop_target.connect("accept", self._on_drag_accept)
+        self._drop_target.connect("drag-enter", self._on_drag_enter)
+        self._drop_target.connect("drag-motion", self._on_drag_motion)
+        self._drop_target.connect("drag-leave", self._on_drag_leave)
         self._drop_target.connect("drop", self._on_drop)
-        self._drop_target.connect("enter", self._on_drag_enter)
-        self._drop_target.connect("leave", self._on_drag_leave)
-        self.surface.add_controller(self._drop_target)
+        target.add_controller(self._drop_target)
 
         logger.debug("Unified drop target configured for WorkSurface")
 
     # --- Drop Handlers ---
 
-    def _on_drag_enter(self, drop_target, x, y):
-        drop = drop_target.get_current_drop()
-        if drop:
+    def _on_drag_accept(self, drop_target, drop):
+        formats = drop.get_formats()
+        # Only accept drags that offer COPY.  The transfer below always
+        # finishes with COPY, so accepting any other action would leave the
+        # source with an invalid result.
+        if not (drop.get_actions() & Gdk.DragAction.COPY):
+            return False
+        return (
+            formats.contain_gtype(Gio.File)
+            or formats.contain_gtype(Gdk.FileList)
+            or formats.contain_gtype(str)
+        )
+
+    def _on_drag_enter(self, drop_target, *args):
+        # Support both the asynchronous signature (drop, x, y) and the
+        # legacy synchronous one (x, y).
+        if len(args) == 3:
+            drop = args[0]
+        elif len(args) == 2:
+            _x, _y = args
+            drop = (
+                drop_target.get_current_drop()
+                if hasattr(drop_target, "get_current_drop")
+                else None
+            )
+        else:
+            drop = None
+
+        if drop is not None:
             formats = drop.get_formats()
             if formats.contain_gtype(Gio.File) or formats.contain_gtype(
                 Gdk.FileList
@@ -113,7 +159,55 @@ class DragDropCmd:
                 logger.debug("Asset drag entered surface")
         return Gdk.DragAction.COPY
 
-    def _on_drop(self, drop_target, value, x, y):
+    def _on_drag_motion(self, drop_target, *args):
+        return Gdk.DragAction.COPY
+
+    def _on_drag_leave(self, drop_target, *args):
+        if self._drop_overlay_label:
+            logger.debug("Drag leave signal received, scheduling delayed hide")
+            GLib.timeout_add(100, self._delayed_hide_overlay)
+
+    def _on_drop(self, drop_target, second, x, y):
+        # Asynchronous controller: ``second`` is the GdkDrop.
+        if isinstance(second, Gdk.Drop):
+            drop = second
+            self._hide_drop_overlay()
+
+            world_x_mm, world_y_mm = self.surface._get_world_coords(x, y)
+            pos = (world_x_mm, world_y_mm)
+
+            formats = drop.get_formats()
+            if formats.contain_gtype(Gdk.FileList) or formats.contain_gtype(
+                Gio.File
+            ):
+                read_type = (
+                    Gdk.FileList
+                    if formats.contain_gtype(Gdk.FileList)
+                    else Gio.File
+                )
+                drop.read_value_async(
+                    read_type,
+                    GLib.PRIORITY_DEFAULT,
+                    None,
+                    self._on_file_drop_ready,
+                    pos,
+                )
+            elif formats.contain_gtype(str):
+                drop.read_value_async(
+                    str,
+                    GLib.PRIORITY_DEFAULT,
+                    None,
+                    self._on_asset_drop_ready,
+                    pos,
+                )
+            else:
+                drop.finish(Gdk.DragAction(0))
+
+            return True
+
+        # Backwards-compatible synchronous handling for callers/tests that
+        # still pass a resolved drop value instead of a GdkDrop.
+        value = second
         self._hide_drop_overlay()
 
         world_x_mm, world_y_mm = self.surface._get_world_coords(x, y)
@@ -134,6 +228,74 @@ class DragDropCmd:
             return bool(file_infos)
 
         return False
+
+    @staticmethod
+    def _unwrap_drop_value(value):
+        """Unwrap a GValue returned by Gdk.Drop.read_value_finish."""
+        if isinstance(value, GObject.Value):
+            gtype = value.get_gtype()
+            if gtype == str or gtype == GObject.TYPE_STRING:
+                return value.get_string()
+            obj = value.get_object()
+            if obj is not None:
+                return obj
+            boxed = value.get_boxed()
+            if boxed is not None:
+                return boxed
+        return value
+
+    def _on_file_drop_ready(self, drop, result, user_data):
+        world_x_mm, world_y_mm = user_data
+        pos = (world_x_mm, world_y_mm)
+
+        success = False
+        try:
+            try:
+                value = self._unwrap_drop_value(drop.read_value_finish(result))
+            except GLib.Error as e:
+                logger.warning(f"Failed to read dropped file value: {e}")
+                value = None
+
+            files = (
+                self._extract_files_from_drop_value(value)
+                if value is not None
+                else []
+            )
+            if files:
+                logger.info(
+                    f"Processing file drop at world coords "
+                    f"({world_x_mm:.2f}, {world_y_mm:.2f}) mm"
+                )
+                file_infos = self._get_file_infos(files)
+                self._import_dropped_files(file_infos, pos)
+                success = bool(file_infos)
+        except Exception:
+            logger.exception("Failed to import dropped files")
+            success = False
+        finally:
+            drop.finish(Gdk.DragAction.COPY if success else Gdk.DragAction(0))
+
+    def _on_asset_drop_ready(self, drop, result, user_data):
+        world_x_mm, world_y_mm = user_data
+        pos = (world_x_mm, world_y_mm)
+
+        success = False
+        try:
+            try:
+                value = self._unwrap_drop_value(drop.read_value_finish(result))
+            except GLib.Error as e:
+                logger.warning(f"Failed to read dropped asset value: {e}")
+                value = None
+
+            if not isinstance(value, str):
+                value = str(value) if value is not None else ""
+
+            success = bool(value) and self._handle_asset_drop(value, pos)
+        except Exception:
+            logger.exception("Failed to import dropped asset")
+            success = False
+        finally:
+            drop.finish(Gdk.DragAction.COPY if success else Gdk.DragAction(0))
 
     def _handle_asset_drop(
         self, data: str, position_mm: tuple[float, float]
@@ -284,11 +446,6 @@ class DragDropCmd:
         return None
 
     # --- Overlay & Helper Methods ---
-
-    def _on_drag_leave(self, drop_target):
-        if self._drop_overlay_label:
-            logger.debug("Drag leave signal received, scheduling delayed hide")
-            GLib.timeout_add(100, self._delayed_hide_overlay)
 
     def _show_drop_overlay(self):
         """Display 'Drop files to import' overlay on canvas."""
