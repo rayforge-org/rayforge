@@ -230,6 +230,7 @@ def _wire_move_head_mode(surface):
     """Attach the move-head mode state to a bare WorkSurface."""
     surface._click_to_zero_mode = False
     surface._move_head_mode = False
+    surface._move_head_press_pos = None
     surface.right_click_context = None
     surface.machine = None
     surface.edit_context = None
@@ -271,6 +272,7 @@ def test_click_in_move_head_mode_emits_machine_coords(surface):
     gesture = MagicMock()
     gesture.get_button.return_value = Gdk.BUTTON_PRIMARY
     surface.on_button_press(gesture, 1, 100.0, 100.0)
+    surface.on_click_released(gesture, 1, 100.0, 100.0)
 
     assert emissions == [(5.0, 6.0)]
     machine.panel.panel_point_to_machine.assert_called_once_with(10.0, 20.0)
@@ -290,8 +292,34 @@ def test_click_in_move_head_mode_without_machine_emits_world_coords(
     gesture = MagicMock()
     gesture.get_button.return_value = Gdk.BUTTON_PRIMARY
     surface.on_button_press(gesture, 1, 100.0, 100.0)
+    surface.on_click_released(gesture, 1, 100.0, 100.0)
 
     assert emissions == [(10.0, 20.0)]
+
+
+@pytest.mark.ui
+def test_drag_in_move_head_mode_does_not_emit(surface):
+    """A press that becomes a pan/drag must not move the head.
+
+    The move is deferred to release and suppressed when the pointer
+    travels past the drag threshold, so panning while in click-to-move
+    mode does not issue an absolute move (issue #1076).
+    """
+    from gi.repository import Gdk
+
+    _wire_move_head_mode(surface)
+    _wire_machine(surface)
+    surface._move_head_mode = True
+
+    emissions = _collect_coords(surface.move_head_requested)
+
+    gesture = MagicMock()
+    gesture.get_button.return_value = Gdk.BUTTON_PRIMARY
+    surface.on_button_press(gesture, 1, 100.0, 100.0)
+    # Release far from the press: this was a drag, not a click.
+    surface.on_click_released(gesture, 1, 160.0, 160.0)
+
+    assert emissions == []
 
 
 @pytest.mark.ui

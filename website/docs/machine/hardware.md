@@ -93,10 +93,11 @@ margins.
 
 ## Soft Limits
 
-Configurable safety bounds for jogging the machine head. When enabled, the jog controls will prevent
-movement outside these limits. When disabled, jogging is not limited.
+Configurable safety bounds for moving the machine head. When enabled, jogging stops at these limits
+and absolute moves (Move to Position, Click Canvas to Move Head, Move Head Here) whose target is
+outside them are refused. When disabled, movement is not limited.
 
-- **Enable Soft Limits**: Toggle jog limit checks on or off
+- **Enable Soft Limits**: Toggle limit checks on or off
 - **X/Y Min Distance from Origin**: Closest allowed distance from the origin corner along each axis
 - **X/Y Max Distance from Origin**: Farthest allowed distance from the origin corner along each axis
 

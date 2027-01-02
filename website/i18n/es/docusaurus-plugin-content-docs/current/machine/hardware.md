@@ -93,10 +93,11 @@ extensión de los ejes menos los márgenes.
 ## Límites Suaves
 
 Límites de seguridad configurables para desplazar la cabeza de la máquina. Cuando están habilitados,
-los controles de desplazamiento impedirán el movimiento fuera de estos límites. Cuando están
-deshabilitados, el desplazamiento no está limitado.
+el desplazamiento se detiene en estos límites y los movimientos absolutos (Mover a Posición, Clic en
+el Lienzo para Mover la Cabeza, Mover la Cabeza Aquí) cuyo destino esté fuera de ellos se rechazan.
+Cuando están deshabilitados, el movimiento no está limitado.
 
-- **Habilitar Límites Suaves**: Activa o desactiva la comprobación de límites de desplazamiento
+- **Habilitar Límites Suaves**: Activa o desactiva la comprobación de límites
 - **X/Y Distancia Mín desde el Origen**: Distancia mínima permitida desde la esquina del origen en
   cada eje
 - **X/Y Distancia Máx desde el Origen**: Distancia máxima permitida desde la esquina del origen en

@@ -91,11 +91,12 @@ abzüglich der Ränder berechnet.
 
 ## Software-Limits
 
-Konfigurierbare Sicherheitsgrenzen für das Verfahren des Maschinenkopfes. Wenn aktiviert, verhindern
-die Jog-Steuerungen Bewegungen außerhalb dieser Grenzen. Wenn deaktiviert, ist das Verfahren nicht
-begrenzt.
+Konfigurierbare Sicherheitsgrenzen für das Verfahren des Maschinenkopfes. Wenn aktiviert, stoppt das
+Joggen an diesen Grenzen und absolute Fahrten („Zu Position bewegen", „Auf Canvas klicken, um den
+Kopf zu bewegen", „Kopf hierher bewegen"), deren Ziel außerhalb liegt, werden abgelehnt. Wenn
+deaktiviert, ist das Verfahren nicht begrenzt.
 
-- **Software-Limits aktivieren**: Schaltet die Jog-Limit-Prüfung ein oder aus
+- **Software-Limits aktivieren**: Schaltet die Limit-Prüfung ein oder aus
 - **X/Y Mindestabstand vom Ursprung**: Kleinster zulässiger Abstand von der Ursprungsecke je Achse
 - **X/Y Maximalabstand vom Ursprung**: Größter zulässiger Abstand von der Ursprungsecke je Achse
 

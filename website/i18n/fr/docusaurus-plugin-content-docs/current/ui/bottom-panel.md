@@ -155,8 +155,9 @@ Le popover et ses raccourcis sont désactivés lorsque la machine est hors ligne
 
 Clique sur l'icône de déplacement de la ligne « Position actuelle » (ou appuie sur
 <kbd>Ctrl+M</kbd>) pour activer le mode. Le prochain clic gauche sur un espace vide du canevas
-déplace la tête vers ce point, puis le mode se désactive automatiquement. Un clic droit annule le
-mode sans déplacer la tête. Activer ce mode désactive « Cliquer pour zéro », et inversement.
+déplace la tête vers ce point, puis le mode se désactive automatiquement. Appuyer et faire glisser
+(par exemple pour déplacer le canevas) ne déplace pas la tête. Un clic droit annule le mode sans
+déplacer la tête. Activer ce mode désactive « Cliquer pour zéro », et inversement.
 
 ### Déplacer la tête ici
 
@@ -397,7 +398,8 @@ Le panneau inférieur s'adapte aux capacités de ta machine :
 Lorsque les limites logicielles sont activées dans ton profil machine :
 
 - Les boutons affichent un avertissement orange en approche des limites
-- Le mouvement est automatiquement limité pour éviter de dépasser les bornes
+- Le déplacement s'arrête aux limites et les déplacements absolus vers des cibles hors limites sont
+  refusés
 - Fournit un retour visuel pour éviter les collisions
 
 ### État de la connexion

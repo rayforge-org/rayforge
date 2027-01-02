@@ -950,6 +950,66 @@ class TestMachineCmdMoveTo:
         await wait_for_tasks_to_finish(task_mgr)
         move_mock.assert_called_once_with(10.0, 20.0, None, 6000)
 
+    @pytest.mark.asyncio
+    async def test_move_to_rejected_outside_soft_limits(
+        self, machine_cmd, machine, mocker, task_mgr
+    ):
+        """An absolute target beyond the soft limits is not sent.
+
+        Unlike jogging, the absolute move path used to call the driver
+        directly, bypassing the soft limits (issue #1076). The command
+        must be refused and the user notified.
+        """
+        move_mock = mocker.patch.object(
+            machine.driver, "move_to", new_callable=mocker.AsyncMock
+        )
+        notification_spy = MagicMock()
+        machine_cmd._editor.notification_requested.connect(notification_spy)
+
+        machine.set_axis_extents(381, 305)
+        machine.set_soft_limits_enabled(True)
+        machine.set_soft_limits(0.0, 0.0, 100.0, 300.0)
+
+        machine_cmd.move_to(machine, 150.0, 50.0)
+
+        await wait_for_tasks_to_finish(task_mgr)
+        move_mock.assert_not_called()
+        notification_spy.assert_called_once()
+        message = notification_spy.call_args.kwargs["message"]
+        assert "soft limits" in message.lower()
+
+    @pytest.mark.asyncio
+    async def test_move_to_within_soft_limits_is_sent(
+        self, machine_cmd, machine, mocker, task_mgr
+    ):
+        move_mock = mocker.patch.object(
+            machine.driver, "move_to", new_callable=mocker.AsyncMock
+        )
+
+        machine.set_axis_extents(381, 305)
+        machine.set_soft_limits_enabled(True)
+        machine.set_soft_limits(0.0, 0.0, 100.0, 300.0)
+
+        machine_cmd.move_to(machine, 50.0, 50.0)
+
+        await wait_for_tasks_to_finish(task_mgr)
+        move_mock.assert_called_once_with(50.0, 50.0, None, None)
+
+    @pytest.mark.asyncio
+    async def test_move_to_allowed_when_soft_limits_disabled(
+        self, machine_cmd, machine, mocker, task_mgr
+    ):
+        move_mock = mocker.patch.object(
+            machine.driver, "move_to", new_callable=mocker.AsyncMock
+        )
+
+        machine.set_soft_limits_enabled(False)
+
+        machine_cmd.move_to(machine, 500.0, 500.0)
+
+        await wait_for_tasks_to_finish(task_mgr)
+        move_mock.assert_called_once_with(500.0, 500.0, None, None)
+
 
 class TestMachineCmdLaserPower:
     """Test suite for manual laser power commands."""

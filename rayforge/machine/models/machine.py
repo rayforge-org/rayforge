@@ -1369,6 +1369,39 @@ class Machine:
 
         return adjusted_distance
 
+    def would_absolute_move_exceed_soft_limits(
+        self, cmd_x: float, cmd_y: float
+    ) -> bool:
+        """
+        Check whether an absolute command-space move leaves the limits.
+
+        ``cmd_x``/``cmd_y`` are the work-coordinate values passed to
+        ``driver.move_to`` (the same frame the G-code is emitted in).
+        They are converted back to the physical machine frame so the
+        bounds hold regardless of where the work origin (WCS) is zeroed,
+        whether the axes are reversed, or the pointer-alignment offset.
+
+        Returns False when soft limits are disabled or the target is in
+        range. The target is checked as a destination, so a move that
+        ends back inside the valid range is allowed even if the machine
+        is currently outside it.
+        """
+        if not self.soft_limits_enabled:
+            return False
+
+        space = self.get_coordinate_space()
+        beam_x, beam_y = space.command_point_to_machine(
+            cmd_x,
+            cmd_y,
+            wcs_offset=self.get_active_wcs_offset(),
+            wcs_is_workarea_origin=self.wcs_origin_is_workarea_origin,
+        )
+        x_min, y_min, x_max, y_max = self.get_soft_limits()
+        epsilon = 1e-6
+        within_x = x_min - epsilon <= beam_x <= x_max + epsilon
+        within_y = y_min - epsilon <= beam_y <= y_max + epsilon
+        return not (within_x and within_y)
+
     @property
     def reports_granular_progress(self) -> bool:
         """Check if the machine's driver reports granular progress."""

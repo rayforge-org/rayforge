@@ -20,6 +20,7 @@ from ...machine.models.machine_panel import MachinePanel
 from ...pipeline.artifact import RenderContext
 from ...shared.units.formatter import get_preferred_unit_factor
 from ..canvas import Canvas, CanvasElement, HoverSource, WorldSurface
+from ..gestures import GestureRouter
 from ..shared.keyboard import is_primary_modifier
 from . import context_menu
 from .elements.axis_extent_frame import (
@@ -98,6 +99,10 @@ class WorkSurface(WorldSurface):
 
         # Click-to-move-head mode state
         self._move_head_mode = False
+
+        # Widget position of the primary press that started a possible
+        # move-head click, so release can tell a click from a pan/drag.
+        self._move_head_press_pos: tuple[float, float] | None = None
 
         # Machine-frame position of the last right-click (background)
         self.right_click_machine_pos: tuple[float, float] | None = None
@@ -737,20 +742,15 @@ class WorkSurface(WorldSurface):
             self.work_zero_requested.send(self, x=machine_x, y=machine_y)
             return
 
-        # Handle click-to-move-head mode
+        # Handle click-to-move-head mode. The move is deferred to
+        # release so a press that becomes a pan/drag does not move the
+        # head; on_click_released validates the click.
         if (
             self._move_head_mode
             and gesture.get_button() == Gdk.BUTTON_PRIMARY
             and n_press == 1
         ):
-            world_x, world_y = self._get_world_coords(x, y)
-            if self.machine:
-                machine_x, machine_y = (
-                    self.machine.panel.panel_point_to_machine(world_x, world_y)
-                )
-            else:
-                machine_x, machine_y = world_x, world_y
-            self.move_head_requested.send(self, x=machine_x, y=machine_y)
+            self._move_head_press_pos = (x, y)
             return
 
         # A left-click should clear any lingering right-click context.
@@ -796,6 +796,41 @@ class WorkSurface(WorldSurface):
                         self, item=stock_item, action_name=action_name
                     )
                     return
+
+    def on_click_released(
+        self, gesture: Gtk.GestureClick, n_press: int, x: float, y: float
+    ) -> None:
+        """Validates a deferred move-head click on release.
+
+        A primary press in move-head mode is intercepted, so its release
+        is consumed here instead of reaching the base selection/drag
+        handler. A release that traveled past the drag threshold was a
+        pan/drag and must not move the head; only a stationary click
+        issues the move request.
+        """
+        press_pos = self._move_head_press_pos
+        if press_pos is None:
+            super().on_click_released(gesture, n_press, x, y)
+            return
+
+        self._move_head_press_pos = None
+
+        if not self._move_head_mode or n_press != 1:
+            return
+
+        px, py = press_pos
+        threshold = GestureRouter.DRAG_THRESHOLD_PX
+        if (x - px) ** 2 + (y - py) ** 2 > threshold * threshold:
+            return
+
+        world_x, world_y = self._get_world_coords(x, y)
+        if self.machine:
+            machine_x, machine_y = self.machine.panel.panel_point_to_machine(
+                world_x, world_y
+            )
+        else:
+            machine_x, machine_y = world_x, world_y
+        self.move_head_requested.send(self, x=machine_x, y=machine_y)
 
     def on_motion(self, gesture: Gtk.Gesture, x: float, y: float) -> None:
         if self._click_to_zero_mode or self._move_head_mode:
@@ -1032,6 +1067,7 @@ class WorkSurface(WorldSurface):
         """Sets whether click-to-move-head mode is active."""
         self._move_head_mode = active
         if not active:
+            self._move_head_press_pos = None
             self.set_cursor(None)
 
     def _update_pipeline_view_context(self) -> None:
