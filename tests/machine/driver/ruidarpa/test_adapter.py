@@ -38,6 +38,7 @@ import pytest_asyncio
 from raygeo.ops import Ops
 from ruida_pa.rpalib.rpyc_client import RpcRdDriver
 from ruida_pa.ruidadriver.rd_gluescript import GlueScript
+from ruida_pa.ruidadriver.ruida_driver import RdDriver
 
 from rayforge.core.doc import Doc
 from rayforge.core.varset import (
@@ -226,22 +227,26 @@ class TestStopBackendRegression:
         """A raising stop() must not skip close() (dead transport)."""
         adapter, client = adapter_pair
         client.stop.side_effect = RuntimeError("transport dead")
-        await adapter._stop_backend()
+        with pytest.raises(DriverSetupError, match="shutdown cannot"):
+            await adapter._stop_backend()
         client.stop.assert_called_once()
         client.close.assert_called_once()
         assert adapter._backend is client
+        client.stop.side_effect = None
+        adapter._stop_error = None
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
         "adapter_pair", [DIRECT_MODE], ids=["direct"], indirect=True
     )
-    async def test_stop_direct_stop_raises_cleanup_completes(
+    async def test_stop_direct_stop_raises_after_unregistering(
         self, adapter_pair
     ):
         """A raising stop() must not erase the preceding unregisters."""
         adapter, backend = adapter_pair
         backend.stop.side_effect = RuntimeError("transport dead")
-        await adapter._stop_backend()
+        with pytest.raises(DriverSetupError, match="shutdown cannot"):
+            await adapter._stop_backend()
         backend.unregister_status_listener.assert_called_once_with(
             adapter._on_rpa_status
         )
@@ -253,6 +258,113 @@ class TestStopBackendRegression:
         )
         backend.stop.assert_called_once()
         assert adapter._backend is backend
+        backend.stop.side_effect = None
+        adapter._stop_error = None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "adapter_pair", [RPC_MODE], ids=["rpc"], indirect=True
+    )
+    async def test_rpc_close_failure_retains_backend(self, adapter_pair):
+        adapter, backend = adapter_pair
+        backend.close.side_effect = RuntimeError("close failed")
+
+        with pytest.raises(DriverSetupError, match="shutdown cannot"):
+            await adapter.cleanup()
+
+        backend.stop.assert_called_once()
+        backend.close.assert_called_once()
+        assert adapter._backend is backend
+        backend.close.side_effect = None
+        adapter._stop_error = None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "adapter_pair", [DIRECT_MODE], ids=["direct"], indirect=True
+    )
+    async def test_stop_direct_disconnect_failure_reaches_adapter(
+        self, adapter_pair, caplog
+    ):
+        adapter, _backend = adapter_pair
+        backend = RpaDirectDriver()
+        driver = Mock(spec=RdDriver)
+        driver.is_connected = False
+        driver.disconnect.side_effect = RuntimeError("disconnect failed")
+        backend._driver = driver
+        adapter._backend = backend
+
+        with pytest.raises(DriverSetupError, match="shutdown cannot"):
+            await adapter._stop_backend()
+
+        assert any(
+            record.name == rpa_adapter.__name__
+            and record.message == "Error stopping RPA backend"
+            for record in caplog.records
+        )
+        driver.disconnect.side_effect = None
+        adapter._stop_error = None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "adapter_pair",
+        [DIRECT_MODE, RPC_MODE],
+        ids=["direct", "rpc"],
+        indirect=True,
+    )
+    async def test_cleanup_failure_retains_backend_and_blocks_reconnect(
+        self, adapter_pair
+    ):
+        adapter, backend = adapter_pair
+        backend.stop.side_effect = RuntimeError("disconnect failed")
+        status = Mock()
+        adapter.connection_status_changed.send = status
+
+        with pytest.raises(DriverSetupError, match="shutdown cannot"):
+            await adapter.cleanup()
+
+        assert adapter._backend is backend
+        assert adapter.did_setup
+        status.assert_called_once_with(
+            adapter,
+            status=TransportStatus.ERROR,
+            message=str(adapter._stop_error),
+        )
+        with pytest.raises(DriverSetupError, match="shutdown cannot"):
+            await adapter.connect()
+        backend.start.assert_not_called()
+        with pytest.raises(DriverSetupError, match="shutdown cannot"):
+            await adapter.cleanup()
+        assert adapter._backend is backend
+        backend.stop.assert_called_once()
+
+        backend.stop.side_effect = None
+        adapter._stop_error = None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "adapter_pair",
+        [DIRECT_MODE, RPC_MODE],
+        ids=["direct", "rpc"],
+        indirect=True,
+    )
+    async def test_failed_stop_terminates_reconnect_loop(self, adapter_pair):
+        adapter, backend = adapter_pair
+        backend.start.return_value = False
+        backend.stop.side_effect = RuntimeError("disconnect failed")
+
+        await adapter._connect_implementation()
+        task = adapter._connection_task
+        assert task is not None
+        await _wait_until(task.done)
+        await task
+
+        assert backend.start.call_count == 1
+        assert adapter._backend is backend
+        with pytest.raises(DriverSetupError, match="shutdown cannot"):
+            await adapter._connect_implementation()
+
+        backend.stop.side_effect = None
+        adapter._stop_error = None
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
@@ -340,6 +452,10 @@ class TestRunRouting:
         gs.stage_gluescript.side_effect = real.stage_gluescript
         gs.new_gluescript.side_effect = real.new_gluescript
         gs.run_job = Mock()
+        gs.is_connected = False
+        gs.disconnect = Mock()
+        gs.stop = Mock()
+        gs.close = Mock()
         return gs, real
 
     @staticmethod

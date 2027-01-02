@@ -103,6 +103,7 @@ class RpaDirectDriver:
                 self._driver.disconnect()
             except Exception:
                 _logger.exception("Error stopping RPA direct driver")
+                raise
 
     @property
     def is_connected(self) -> bool:

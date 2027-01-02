@@ -242,6 +242,7 @@ class RuidaRPAAdapter(Driver):
         self._keep_running: bool = False
         self._is_connected: bool = False
         self._shutting_down: bool = False
+        self._stop_error: DriverSetupError | None = None
         self._jog_speed_mm_s: float | None = None
         self._selected_wcs: str = self._initial_wcs(machine)
         self._machine_paused: bool = False
@@ -634,6 +635,8 @@ class RuidaRPAAdapter(Driver):
         )
 
     async def _connect_implementation(self) -> None:
+        if self._stop_error is not None:
+            raise self._stop_error
         if self._connection_task and not self._connection_task.done():
             logger.warning(
                 "Connect called with active connection task",
@@ -882,7 +885,10 @@ class RuidaRPAAdapter(Driver):
                         self.state, status=DeviceStatus.UNKNOWN
                     )
                     self.state_changed.send(self, state=self.state)
-                await self._stop_backend()
+                try:
+                    await self._stop_backend()
+                except DriverSetupError:
+                    break
                 if self._tui_mode:
                     self._backend = None
                     self._listeners_registered = False
@@ -1064,6 +1070,8 @@ class RuidaRPAAdapter(Driver):
 
     async def _stop_backend(self) -> None:
         """Stop and release the current backend driver."""
+        if self._stop_error is not None:
+            raise self._stop_error
         backend = self._backend
         if backend is None:
             return
@@ -1100,8 +1108,19 @@ class RuidaRPAAdapter(Driver):
                     await loop.run_in_executor(None, backend.stop)
                 finally:
                     await loop.run_in_executor(None, backend.close)
-        except Exception:
+        except Exception as e:
             logger.exception("Error stopping RPA backend")
+            self._keep_running = False
+            message = _(
+                "Ruida cleanup failed; shutdown cannot be verified. "
+                "Stop Rayforge and verify the controller connection and "
+                "any remote server are shut down before reconnecting."
+            )
+            self._stop_error = DriverSetupError(message)
+            self.connection_status_changed.send(
+                self, status=TransportStatus.ERROR, message=message
+            )
+            raise self._stop_error from e
 
     # --- Script execution ---
 

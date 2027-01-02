@@ -128,6 +128,18 @@ class TestStartDelegation:
         assert driver.get_version() == __version__
 
 
+def test_stop_propagates_disconnect_failure():
+    driver, mock_driver = _direct_driver(connected=True)
+    failure = RuntimeError("disconnect failed")
+    mock_driver.disconnect.side_effect = failure
+
+    with pytest.raises(RuntimeError, match="disconnect failed") as raised:
+        driver.stop()
+
+    assert raised.value is failure
+    mock_driver.disconnect.assert_called_once_with()
+
+
 class TestRequireConnected:
     """_require_connected gates jog/home on a live session."""
 
