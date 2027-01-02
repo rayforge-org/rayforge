@@ -1,5 +1,41 @@
 # Exporter depuis Rayforge
 
+## Exporter des fichiers RD Ruida
+
+Sélectionnez une machine Ruida RPA, puis **Fichier → Export Ruida RD (Experimental)...**. Le fichier
+utilise les réglages de la machine sélectionnée ; aucune connexion ni aucun envoi au contrôleur
+n'est effectué.
+
+L'export est expérimental et n'a pas été vérifié sur un contrôleur. Vérifiez le travail et les
+réglages de la machine et suivez les consignes de sécurité du fabricant. L'export ne corrige pas
+l'erreur « XY Frame over size ».
+
+## Envoyer des fichiers RD Ruida (expérimental)
+
+Connectez une machine Ruida RPA directement en UDP et déconnectez les autres machines Ruida.
+Choisissez **Machine → Upload Ruida RD (Experimental)...**, un fichier `.rd` local et un nom de
+contrôleur inutilisé de 1 à 9 caractères ASCII imprimables. Vérifiez la machine, son adresse IP,
+l'état inactif du contrôleur et les protections de mouvement et d'émission prescrites par le
+fabricant.
+
+Pour déconnecter chaque autre machine, sélectionnez-la et choisissez **Machine → Disconnect
+Ruida...** uniquement lorsqu'elle est inactive. Pour la reconnecter, sélectionnez-la et choisissez
+**Machine → Reconnect Ruida**.
+
+Cette fonction n'a pas été vérifiée sur un contrôleur. Même sans commande explicite de démarrage, la
+machine peut démarrer de manière inattendue ou écraser un fichier. Un transfert commencé ne peut pas
+être annulé en toute sécurité et ne corrige pas les erreurs de taille du cadre. Vérifiez le
+contrôleur avant un démarrage manuel.
+
+Après un transfert interrompu ou incertain, Rayforge bloque les connexions Ruida. Sécurisez le laser
+et vérifiez le contrôleur, les travaux en attente et les fichiers. Seulement lorsque le contrôleur
+est sûr et inactif, choisissez **Machine → Recover Ruida Upload...** et confirmez. Si une session ne
+peut pas être déconnectée, redémarrez Rayforge. Le blocage ne concerne que les processus Rayforge
+utilisant le même répertoire de configuration, pas les autres logiciels.
+
+Cet environnement de développement nécessite la copie modifiée de `ruida-pa` installée dans
+Rayforge. Les versions empaquetées ne contiennent pas encore la fonction d'envoi.
+
 Rayforge prend en charge plusieurs options d'exportation pour différents usages :
 
 - **G-code** - Sortie de contrôle machine pour exécuter des travaux

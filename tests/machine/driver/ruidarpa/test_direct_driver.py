@@ -7,12 +7,15 @@ those lines would double-send every live command, so the tests pin
 ``run`` as never-called and the wrapper return value as None.
 """
 
+import sys
+from types import ModuleType
 from unittest.mock import Mock
 
 import pytest
 from ruida_pa.rpalib.version import __version__
 from ruida_pa.ruidadriver.ruida_driver import RdDriver
 
+from rayforge.machine.driver.ruidarpa.rd_upload_guard import UploadGuard
 from rayforge.machine.driver.ruidarpa.rpa_direct_driver import RpaDirectDriver
 
 _LIVE_METHODS = [
@@ -47,6 +50,113 @@ def _direct_driver(connected: bool) -> tuple[RpaDirectDriver, Mock]:
     mock_driver.is_connected = connected
     driver._driver = mock_driver
     return driver, mock_driver
+
+
+def _mock_upload_module(monkeypatch):
+    module = ModuleType("ruida_pa.ruidadriver.rd_upload")
+    monkeypatch.setattr(module, "prepare_named_upload", Mock(), raising=False)
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+
+
+@pytest.mark.parametrize("uncertain", [False, True])
+def test_upload_failure_preserves_marker_only_if_uncertain(
+    tmp_path, monkeypatch, uncertain
+):
+    guard = UploadGuard(tmp_path)
+    monkeypatch.setattr(
+        "rayforge.machine.driver.ruidarpa.rpa_direct_driver.upload_guard",
+        guard,
+    )
+    _mock_upload_module(monkeypatch)
+    driver, wrapped = _direct_driver(connected=True)
+    wrapped.upload_named_file = Mock()
+    wrapped.upload_recovery_required = uncertain
+    wrapped.upload_named_file.side_effect = RuntimeError("upload failed")
+    owner = object()
+    token = guard.connect(owner)
+
+    with pytest.raises(RuntimeError, match="upload failed"):
+        driver.upload_named_file(owner, token, "192.0.2.1", "TEST", b"rd")
+
+    assert (guard.recovery_snapshot() is not None) is uncertain
+    wrapped.upload_named_file.assert_called_once_with("TEST", b"rd")
+    guard.disconnect(owner)
+
+
+def test_upload_keeps_marker_until_finished_and_never_starts_job(
+    tmp_path, monkeypatch
+):
+    guard = UploadGuard(tmp_path)
+    monkeypatch.setattr(
+        "rayforge.machine.driver.ruidarpa.rpa_direct_driver.upload_guard",
+        guard,
+    )
+    _mock_upload_module(monkeypatch)
+    driver, wrapped = _direct_driver(connected=True)
+    wrapped.upload_named_file = Mock()
+    wrapped.upload_recovery_required = False
+    owner = object()
+    token = guard.connect(owner)
+
+    def upload(filename, data):
+        assert guard.recovery_snapshot() is not None
+
+    wrapped.upload_named_file.side_effect = upload
+    driver.upload_named_file(owner, token, "192.0.2.1", "TEST", b"rd")
+    assert guard.recovery_snapshot() is None
+    wrapped.run.assert_not_called()
+    wrapped.run_job.assert_not_called()
+    guard.disconnect(owner)
+
+
+def test_upload_requires_named_upload_module(tmp_path, monkeypatch):
+    guard = UploadGuard(tmp_path)
+    monkeypatch.setattr(
+        "rayforge.machine.driver.ruidarpa.rpa_direct_driver.upload_guard",
+        guard,
+    )
+    monkeypatch.setitem(sys.modules, "ruida_pa.ruidadriver.rd_upload", None)
+    driver, wrapped = _direct_driver(connected=True)
+    wrapped.upload_named_file = Mock()
+    wrapped.upload_recovery_required = False
+    owner = object()
+    token = guard.connect(owner)
+
+    with pytest.raises(
+        RuntimeError, match="does not support named RD uploads"
+    ):
+        driver.upload_named_file(owner, token, "192.0.2.1", "TEST", b"rd")
+
+    wrapped.upload_named_file.assert_not_called()
+    assert guard.recovery_snapshot() is None
+    guard.disconnect(owner)
+
+
+def test_upload_failure_without_recovery_status_preserves_marker(
+    tmp_path, monkeypatch
+):
+    guard = UploadGuard(tmp_path)
+    monkeypatch.setattr(
+        "rayforge.machine.driver.ruidarpa.rpa_direct_driver.upload_guard",
+        guard,
+    )
+    _mock_upload_module(monkeypatch)
+    driver, wrapped = _direct_driver(connected=True)
+    wrapped.upload_recovery_required = False
+
+    def fail_upload(*args):
+        del wrapped.upload_recovery_required
+        raise RuntimeError("upload failed")
+
+    wrapped.upload_named_file = Mock(side_effect=fail_upload)
+    owner = object()
+    token = guard.connect(owner)
+
+    with pytest.raises(RuntimeError, match="upload failed"):
+        driver.upload_named_file(owner, token, "192.0.2.1", "TEST", b"rd")
+
+    assert guard.recovery_snapshot() is not None
+    guard.disconnect(owner)
 
 
 class TestLiveWrapperDelegation:

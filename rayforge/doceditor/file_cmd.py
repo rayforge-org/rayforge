@@ -65,6 +65,7 @@ from ..image.svg.exporter import (
     GeometrySvgExporter,
     MultiGeometrySvgExporter,
 )
+from ..machine.driver.ruidarpa.rd_export import export_rd
 from ..pipeline.artifact import JobArtifact
 from ..pipeline.artifact.handle import BaseArtifactHandle
 from .layout.align import PositionAtStrategy
@@ -1496,6 +1497,52 @@ class FileCmd:
                 )
 
         self.assemble_job_in_background(when_done=_on_export_assembly_done)
+
+    def export_rd_to_path(self, file_path: Path):
+        """Assemble and export a Ruida job without contacting the machine."""
+        machine = get_context().config.machine
+        if not machine or machine.driver_name != "RuidaRPAAdapter":
+            raise ValueError(
+                _("Select a Ruida RPA machine before exporting RD")
+            )
+        if file_path.suffix.lower() != ".rd":
+            raise ValueError(_("The file name must end in .rd"))
+        power_scaling = bool(
+            machine.driver_args.get("power_scaling_enabled", True)
+        )
+        artifact_store = self._editor.pipeline.artifact_store
+
+        def on_assembly_done(
+            handle: BaseArtifactHandle | None,
+            error: Exception | None,
+        ):
+            try:
+                if error:
+                    raise error
+                if get_context().config.machine is not machine:
+                    raise ValueError(_("The selected machine changed"))
+                with artifact_store.checkout_handle(handle) as artifact:
+                    if not isinstance(artifact, JobArtifact):
+                        raise TypeError(_("Assembly returned no job artifact"))
+                    if not artifact.machine_code:
+                        raise ValueError(_("Job artifact has no Ruida script"))
+                    file_path.write_bytes(
+                        export_rd(artifact.machine_code, power_scaling)
+                    )
+                self._editor.notification_requested.send(
+                    self,
+                    message=_("Experimental RD exported: {name}").format(
+                        name=file_path.name
+                    ),
+                )
+            except Exception as e:
+                logger.error("RD export to %s failed", file_path, exc_info=e)
+                self._editor.notification_requested.send(
+                    self,
+                    message=_("RD export failed: {error}").format(error=e),
+                )
+
+        self.assemble_job_in_background(when_done=on_assembly_done)
 
     def export_object_to_path(self, file_path: Path, workpiece: WorkPiece):
         """

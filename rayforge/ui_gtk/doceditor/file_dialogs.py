@@ -135,6 +135,24 @@ def show_export_gcode_dialog(
     dialog.save(win, None, callback, win)
 
 
+def show_export_rd_dialog(
+    win: "MainWindow",
+    callback: FileDialogCallback,
+    initial_name: str | None = None,
+):
+    dialog = Gtk.FileDialog.new()
+    dialog.set_title(_("Export Ruida RD File (Experimental)"))
+    dialog.set_initial_name(initial_name or "output.rd")
+    filters = Gio.ListStore.new(Gtk.FileFilter)
+    rd_filter = Gtk.FileFilter()
+    rd_filter.set_name(_("Ruida RD files"))
+    rd_filter.add_pattern("*.rd")
+    filters.append(rd_filter)
+    dialog.set_filters(filters)
+    dialog.set_default_filter(rd_filter)
+    dialog.save(win, None, callback, win)
+
+
 def show_export_object_dialog(
     win: "MainWindow",
     callback: FileDialogCallback,

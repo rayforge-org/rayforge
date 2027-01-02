@@ -49,6 +49,7 @@ from rayforge.machine.models.coordspace import (
 )
 from rayforge.machine.models.machine import Machine
 from rayforge.machine.models.spindle import SpindleHead
+from rayforge.pipeline.artifact import JobArtifact
 from rayforge.shared.tasker.manager import TaskManager
 
 
@@ -1266,6 +1267,66 @@ class TestExportGcodeToPath:
             file_cmd.export_gcode_to_path(export_path)
 
             assert not export_path.exists()
+
+
+class TestExportRdToPath:
+    def test_exports_assembled_ruida_job(self, file_cmd, tmp_path):
+        machine = MagicMock(driver_name="RuidaRPAAdapter", driver_args={})
+        context = MagicMock()
+        context.config.machine = machine
+        artifact = MagicMock(spec=JobArtifact)
+        artifact.machine_code = (
+            "declare_job('test')\n"
+            "declare_layer('layer', '#ff0000')\n"
+            "move_xy_to(1, 2)\n"
+            "cut_xy_to(3, 4)\n"
+            "end_job()\n"
+        )
+        store = file_cmd._editor.pipeline.artifact_store
+        path = tmp_path / "job.rd"
+        with (
+            patch(
+                "rayforge.doceditor.file_cmd.get_context", return_value=context
+            ),
+            patch.object(store, "checkout_handle") as checkout,
+            patch.object(file_cmd, "assemble_job_in_background") as assemble,
+        ):
+            checkout.return_value.__enter__.return_value = artifact
+            file_cmd.export_rd_to_path(path)
+            assemble.call_args.kwargs["when_done"](MagicMock(), None)
+        assert path.read_bytes().startswith(b"RDWORKV")
+
+    def test_rejects_non_ruida_and_invalid_extension(self, file_cmd, tmp_path):
+        machine = MagicMock(driver_name="Other", driver_args={})
+        context = MagicMock()
+        context.config.machine = machine
+        with patch(
+            "rayforge.doceditor.file_cmd.get_context", return_value=context
+        ):
+            with pytest.raises(ValueError, match="Ruida"):
+                file_cmd.export_rd_to_path(tmp_path / "job.rd")
+            machine.driver_name = "RuidaRPAAdapter"
+            with pytest.raises(ValueError, match=r"\.rd"):
+                file_cmd.export_rd_to_path(tmp_path / "job.txt")
+
+    def test_machine_change_during_assembly_does_not_export(
+        self, file_cmd, tmp_path
+    ):
+        context = MagicMock()
+        context.config.machine = MagicMock(
+            driver_name="RuidaRPAAdapter", driver_args={}
+        )
+        path = tmp_path / "job.rd"
+        with (
+            patch(
+                "rayforge.doceditor.file_cmd.get_context", return_value=context
+            ),
+            patch.object(file_cmd, "assemble_job_in_background") as assemble,
+        ):
+            file_cmd.export_rd_to_path(path)
+            context.config.machine = MagicMock()
+            assemble.call_args.kwargs["when_done"](MagicMock(), None)
+        assert not path.exists()
 
 
 class TestGetImporterInfo:

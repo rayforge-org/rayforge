@@ -6,14 +6,18 @@ communication over USB or UDP.
 
 from __future__ import annotations
 
+import importlib
 import logging
 from collections.abc import Callable
+from gettext import gettext as _
 from typing import TYPE_CHECKING
 
 from ruida_pa.rpalib.version import __version__
 from ruida_pa.ruidadriver.ruida_driver import RdDriver
 
 from rayforge.pipeline.artifact.encoded import EncodedOutput
+
+from .rd_upload_guard import upload_guard
 
 if TYPE_CHECKING:
     from raygeo.ops import Ops
@@ -99,10 +103,42 @@ class RpaDirectDriver:
         connection parameters survive a restart.
         """
         if self._driver is not None:
-            try:
-                self._driver.disconnect()
-            except Exception:
-                _logger.exception("Error stopping RPA direct driver")
+            self._driver.disconnect()
+
+    def upload_named_file(
+        self,
+        owner: object,
+        token: object,
+        host: str,
+        filename: str,
+        data: bytes,
+    ) -> None:
+        """Upload an RD file without issuing an explicit start command."""
+        driver = self._require_connected()
+        upload = getattr(driver, "upload_named_file", None)
+        if not callable(upload) or not hasattr(
+            driver, "upload_recovery_required"
+        ):
+            raise RuntimeError(
+                _("The installed ruida-pa does not support named RD uploads.")
+            )
+        try:
+            module = importlib.import_module("ruida_pa.ruidadriver.rd_upload")
+        except ImportError as exc:
+            raise RuntimeError(
+                _("The installed ruida-pa does not support named RD uploads.")
+            ) from exc
+        module.prepare_named_upload(filename, data)
+        upload_guard.begin(owner, token, host, filename)
+        safe = False
+        try:
+            upload(filename, data)
+            safe = True
+        except Exception:
+            safe = getattr(driver, "upload_recovery_required", True) is False
+            raise
+        finally:
+            upload_guard.finish(owner, safe)
 
     @property
     def is_connected(self) -> bool:

@@ -116,6 +116,38 @@ class TestMachineController:
         assert events == [(controller, {"head": head, "percent": 0.25})]
 
 
+@pytest.mark.asyncio
+async def test_ruida_connection_state_is_published_for_shared_state(
+    machine, task_mgr
+):
+    from rayforge.machine.driver.driver import DeviceStatus
+    from rayforge.machine.driver.ruidarpa.rpa_adapter import RuidaRPAAdapter
+
+    await wait_until_settled(task_mgr)
+    controller = machine.controller
+    controller._disconnect_driver_signals()
+    adapter = RuidaRPAAdapter(machine.context, machine)
+    controller.driver = adapter
+    controller._connect_driver_signals()
+    machine.set_device_state(adapter.state)
+    published = []
+
+    def on_state_changed(sender, state):
+        published.append(state.status)
+
+    machine.state_changed.connect(on_state_changed, weak=False)
+    try:
+        adapter._on_rpa_status("CONNECTED")
+        await asyncio.sleep(0.1)
+        assert published == [DeviceStatus.IDLE]
+
+        adapter._on_rpa_status("DISCONNECTED")
+        await asyncio.sleep(0.1)
+        assert published == [DeviceStatus.IDLE, DeviceStatus.UNKNOWN]
+    finally:
+        machine.state_changed.disconnect(on_state_changed)
+
+
 @pytest.mark.usefixtures("lite_context")
 class TestDriverRebuildDebounce:
     """Rapid driver configuration changes must coalesce into a single

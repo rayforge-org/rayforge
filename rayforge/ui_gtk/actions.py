@@ -280,6 +280,7 @@ class ActionManager:
         )
         self._add_action("import", self.win.on_menu_import)
         self._add_action("export", self.win.on_export_clicked)
+        self._add_action("export-rd", self.win.on_export_rd_clicked)
         self._add_action("export-object", self.win.on_export_object_clicked)
         self._add_action("about", self.win.show_about_dialog)
         self._add_action("donate", self.win.on_donate_clicked)
@@ -501,6 +502,14 @@ class ActionManager:
             self.win.on_frame_outline_overscan_clicked,
         )
         self._add_action("machine-send", self.win.on_send_clicked)
+        self._add_action("machine-upload-rd", self.win.on_upload_rd_clicked)
+        self._add_action("machine-recover-rd", self.win.on_recover_rd_clicked)
+        self._add_action(
+            "machine-disconnect-ruida", self.win.on_disconnect_ruida_clicked
+        )
+        self._add_action(
+            "machine-reconnect-ruida", self.win.on_reconnect_ruida_clicked
+        )
         self._add_action("machine-cancel", self.win.on_cancel_clicked)
         self._add_action(
             "machine-clear-alarm", self.win.on_clear_alarm_clicked

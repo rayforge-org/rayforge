@@ -52,6 +52,10 @@ from rayforge.machine.driver.driver import (
     PWMParams,
     ZHomingMode,
 )
+from rayforge.machine.driver.ruidarpa.rd_upload_guard import (
+    UploadGuardError,
+    upload_guard,
+)
 from rayforge.machine.driver.ruidarpa.rpa_direct_driver import RpaDirectDriver
 from rayforge.machine.driver.ruidarpa.rpa_encoder import (
     DEFAULT_IMAGE_POWER_BIAS,
@@ -71,6 +75,20 @@ if TYPE_CHECKING:
     from rayforge.pipeline.artifact.encoded import EncodedOutput
 
 logger = logging.getLogger(__name__)
+
+
+async def _wait_for_start(
+    loop: asyncio.AbstractEventLoop, start: Callable[[], bool]
+) -> bool:
+    future = loop.run_in_executor(None, start)
+    try:
+        return await asyncio.shield(future)
+    except asyncio.CancelledError:
+        try:
+            await future
+        finally:
+            raise
+
 
 # Type alias for the two possible backends.
 _RpaBackend: TypeAlias = RpaDirectDriver | RpcRdDriver
@@ -239,6 +257,7 @@ class RuidaRPAAdapter(Driver):
         self._listeners_registered: bool = False
         self._unreachable_warned: bool = False
         self._connection_task: asyncio.Task | None = None
+        self._upload_session_token: object | None = None
         self._keep_running: bool = False
         self._is_connected: bool = False
         self._shutting_down: bool = False
@@ -687,6 +706,7 @@ class RuidaRPAAdapter(Driver):
 
             connected: bool = False
             try:
+                self._upload_session_token = upload_guard.connect(self)
                 if self._tui_mode:
                     # The RpcRdDriver is constructed lazily on the first
                     # attempt and reused across reconnect attempts, so
@@ -702,8 +722,8 @@ class RuidaRPAAdapter(Driver):
                         self._backend = backend
                     udp_host = self._config.get("udp_host")
                     usb_device = self._config.get("usb_device")
-                    started = await loop.run_in_executor(
-                        None,
+                    started = await _wait_for_start(
+                        loop,
                         partial(
                             backend.start,
                             udp_host,
@@ -767,8 +787,8 @@ class RuidaRPAAdapter(Driver):
                     driver = backend
                     udp_host = self._config.get("udp_host")
                     usb_device = self._config.get("usb_device")
-                    connected = await loop.run_in_executor(
-                        None,
+                    connected = await _wait_for_start(
+                        loop,
                         partial(
                             driver.start,
                             udp_host,
@@ -850,6 +870,8 @@ class RuidaRPAAdapter(Driver):
                 self._is_connected = False
                 break
             except Exception as e:  # noqa: BLE001
+                if isinstance(e, UploadGuardError):
+                    self._keep_running = False
                 if not self._unreachable_warned:
                     self._unreachable_warned = True
                     if self._tui_mode:
@@ -882,7 +904,8 @@ class RuidaRPAAdapter(Driver):
                         self.state, status=DeviceStatus.UNKNOWN
                     )
                     self.state_changed.send(self, state=self.state)
-                await self._stop_backend()
+                if not await self._stop_backend():
+                    self._keep_running = False
                 if self._tui_mode:
                     self._backend = None
                     self._listeners_registered = False
@@ -1062,11 +1085,13 @@ class RuidaRPAAdapter(Driver):
             extra=self._log_extra("TUI_RPC" if self._tui_mode else "RPA"),
         )
 
-    async def _stop_backend(self) -> None:
+    async def _stop_backend(self) -> bool:
         """Stop and release the current backend driver."""
         backend = self._backend
         if backend is None:
-            return
+            upload_guard.disconnect(self)
+            self._upload_session_token = None
+            return True
 
         loop = asyncio.get_running_loop()
         logger.debug(
@@ -1102,6 +1127,49 @@ class RuidaRPAAdapter(Driver):
                     await loop.run_in_executor(None, backend.close)
         except Exception:
             logger.exception("Error stopping RPA backend")
+            return False
+        else:
+            upload_guard.disconnect(self)
+            self._upload_session_token = None
+            return True
+
+    def upload_target(self) -> tuple[str, object] | None:
+        """Return the connected UDP target and its session identity."""
+        host = self._config.get("udp_host")
+        token = self._upload_session_token
+        if (
+            self._tui_mode
+            or not isinstance(self._backend, RpaDirectDriver)
+            or self._protocol != PROTOCOL_UDP
+            or not host
+            or self._config.get("usb_device")
+            or not self._is_connected
+            or token is None
+        ):
+            return None
+        return host, token
+
+    async def upload_named_file(
+        self, target: tuple[str, object], filename: str, data: bytes
+    ) -> None:
+        """Upload a selected RD file over an existing direct UDP session."""
+        backend = self._backend
+        if not isinstance(backend, RpaDirectDriver) or (
+            self.upload_target() != target
+        ):
+            raise RuntimeError(
+                _("RD upload requires a connected direct UDP Ruida machine.")
+            )
+        loop = asyncio.get_running_loop()
+        await loop.run_in_executor(
+            None,
+            backend.upload_named_file,
+            self,
+            target[1],
+            target[0],
+            filename,
+            data,
+        )
 
     # --- Script execution ---
 

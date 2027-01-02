@@ -215,6 +215,27 @@ class TestMachineManager:
 
 
 @pytest.mark.usefixtures("lite_context")
+def test_machine_switch_is_blocked_during_ruida_upload(
+    lite_context, tmp_path, mocker
+):
+    manager = MachineManager(tmp_path)
+    mocker.patch(
+        "rayforge.machine.models.manager.upload_guard.upload_active",
+        return_value=True,
+    )
+    add = mocker.patch(
+        "rayforge.machine.models.manager.task_mgr.add_coroutine"
+    )
+    blocked = mocker.Mock()
+    manager.machine_switch_blocked.connect(blocked, weak=False)
+
+    manager.set_active_machine(Machine(lite_context))
+
+    add.assert_not_called()
+    blocked.assert_called_once_with(manager)
+
+
+@pytest.mark.usefixtures("lite_context")
 def test_notes_only_profile_change_syncs_without_review(
     lite_context, monkeypatch
 ):

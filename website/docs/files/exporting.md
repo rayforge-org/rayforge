@@ -8,10 +8,45 @@ description:
 
 Rayforge supports several export options for different purposes:
 
+- **Ruida RD (experimental)** - Export a Ruida job to an `.rd` file
 - **G-code** - Machine control output for running jobs
 - **HPGL** - Vector output for pen plotters and drag cutters
 - **Object Export** - Export individual workpieces to vector formats
 - **Document Export** - Export all workpieces as a single file
+
+---
+
+## Exporting Ruida RD files
+
+Select a Ruida RPA machine, then choose **File → Export Ruida RD (Experimental)...**. The generated
+file uses the selected machine's settings and does not connect to or upload to the controller.
+
+This export is experimental and has not been verified on a controller. Check the job and machine
+settings before use, and follow the laser manufacturer's safety procedures. Exporting does not
+resolve a controller's “XY Frame over size” error.
+
+## Uploading Ruida RD files (experimental)
+
+With a connected Ruida RPA machine using direct UDP, choose **Machine → Upload Ruida RD
+(Experimental)...**, select a local `.rd` file, and enter an unused controller filename of one to
+nine printable ASCII characters. Disconnect other Ruida machines first: select each one and choose
+**Machine → Disconnect Ruida...** only when it is idle. Select it and choose **Machine → Reconnect
+Ruida** to reconnect later. Confirm the target machine and IP address, and verify that the
+controller is idle and the manufacturer's motion and emission safeguards are in place.
+
+This feature has not been verified on a controller. Although Rayforge sends no explicit start
+command, the controller could start unexpectedly or overwrite an existing file. Uploading does not
+fix frame-size errors and cannot safely be canceled once started. Check the controller before
+manually starting the uploaded file.
+
+If a transfer is interrupted or its result is uncertain, Rayforge blocks Ruida connections until
+recovery. Secure the laser and inspect the controller, queued jobs, and stored files first; only
+when the controller is known safe and idle, choose **Machine → Recover Ruida Upload...** and
+confirm. If recovery cannot disconnect a session, restart Rayforge and try again. The guard applies
+only to Rayforge processes sharing the same configuration directory; it cannot block other software.
+
+This development setup requires the modified `ruida-pa` checkout installed in Rayforge's
+environment. Packaged releases do not yet include the upload implementation.
 
 ---
 

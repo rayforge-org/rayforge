@@ -1,5 +1,40 @@
 # Exportando desde Rayforge
 
+## Exportar archivos RD de Ruida
+
+Selecciona una máquina Ruida RPA y después **Archivo → Export Ruida RD (Experimental)...**. El
+archivo utiliza la configuración de la máquina seleccionada; no se conecta al controlador ni envía
+el archivo.
+
+La exportación es experimental y no se ha verificado con un controlador. Comprueba el trabajo y la
+configuración de la máquina y sigue las instrucciones de seguridad del fabricante. La exportación no
+soluciona el error «XY Frame over size».
+
+## Subir archivos RD de Ruida (experimental)
+
+Conecta una máquina Ruida RPA mediante UDP directo y desconecta las demás máquinas Ruida. Elige
+**Machine → Upload Ruida RD (Experimental)...**, selecciona un archivo `.rd` local e introduce un
+nombre de controlador no utilizado de 1 a 9 caracteres ASCII imprimibles. Comprueba la máquina y la
+dirección IP, que el controlador esté inactivo y que existan las protecciones indicadas por el
+fabricante para movimiento y emisión.
+
+Para desconectar cada otra máquina, selecciónala y elige **Machine → Disconnect Ruida...** solo
+cuando esté inactiva. Para volver a conectarla, selecciónala y elige **Machine → Reconnect Ruida**.
+
+La función no se ha verificado en un controlador. Aunque no envía una orden de inicio, la máquina
+podría arrancar inesperadamente o sobrescribir un archivo. Una subida iniciada no puede cancelarse
+de forma segura y no corrige errores de tamaño del marco. Revisa el controlador antes del inicio
+manual.
+
+Tras una subida interrumpida o incierta, Rayforge bloquea las conexiones Ruida. Asegura el láser y
+revisa el controlador, los trabajos en cola y los archivos. Solo cuando esté seguro e inactivo,
+elige **Machine → Recover Ruida Upload...** y confirma. Si no puede desconectarse una sesión,
+reinicia Rayforge. El bloqueo solo afecta a procesos Rayforge con el mismo directorio de
+configuración, no a otros programas.
+
+Este entorno de desarrollo requiere la copia modificada de `ruida-pa` instalada en Rayforge. Las
+versiones empaquetadas aún no incluyen la implementación de subida.
+
 Rayforge soporta varias opciones de exportación para diferentes propósitos:
 
 - **Código G** - Salida de control de máquina para ejecutar trabajos

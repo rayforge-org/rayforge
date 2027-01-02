@@ -1,5 +1,39 @@
 # Exportieren aus Rayforge
 
+## Ruida-RD-Dateien exportieren
+
+Wähle eine Ruida-RPA-Maschine und dann **Datei → Export Ruida RD (Experimental)...**. Die Datei
+verwendet die Einstellungen der ausgewählten Maschine; es wird keine Verbindung zum Controller
+hergestellt und keine Datei hochgeladen.
+
+Der Export ist experimentell und wurde nicht an einem Controller überprüft. Prüfe Auftrag und
+Maschineneinstellungen und beachte die Sicherheitsanweisungen des Herstellers. Der Export behebt
+keinen „XY Frame over size“-Fehler.
+
+## Ruida-RD-Dateien hochladen (experimentell)
+
+Verbinde eine Ruida-RPA-Maschine direkt über UDP und trenne andere Ruida-Maschinen. Wähle **Machine
+→ Upload Ruida RD (Experimental)...**, eine lokale `.rd`-Datei und einen unbenutzten
+Controller-Dateinamen mit 1–9 druckbaren ASCII-Zeichen. Prüfe Maschine und IP-Adresse sowie den
+Stillstand des Controllers und die vom Hersteller vorgeschriebenen Schutzmaßnahmen.
+
+Wähle zum Trennen jede andere Maschine aus und verwende im Stillstand **Machine → Disconnect
+Ruida...**. Zum späteren Verbinden wähle sie aus und verwende **Machine → Reconnect Ruida**.
+
+Der Upload wurde nicht am Controller überprüft. Obwohl kein Startbefehl gesendet wird, kann die
+Maschine unerwartet starten oder eine Datei überschreiben. Ein begonnener Upload lässt sich nicht
+sicher abbrechen und behebt keine Rahmengrößenfehler. Prüfe den Controller vor einem manuellen
+Start.
+
+Nach einem unklaren oder unterbrochenen Upload blockiert Rayforge Ruida-Verbindungen. Sichere den
+Laser und prüfe Controller, Warteschlange und Dateien. Erst wenn der Controller sicher und im
+Stillstand ist, wähle **Machine → Recover Ruida Upload...** und bestätige. Falls eine Verbindung
+nicht getrennt werden kann, starte Rayforge neu. Die Sperre gilt nur für Rayforge-Prozesse mit
+demselben Konfigurationsverzeichnis, nicht für andere Programme.
+
+Diese Entwicklungsumgebung benötigt das modifizierte `ruida-pa`-Checkout in Rayforge. Paketierte
+Versionen enthalten die Upload-Implementierung noch nicht.
+
 Rayforge unterstützt mehrere Exportoptionen für verschiedene Zwecke:
 
 - **G-Code** - Maschinensteuerungsausgabe zum Ausführen von Aufträgen

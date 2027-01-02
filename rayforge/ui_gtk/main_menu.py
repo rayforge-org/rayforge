@@ -56,6 +56,9 @@ class MainMenu(Gio.Menu):
         )
         import_export_group.append(_("Export G-code..."), "win.export")
         import_export_group.append(
+            _("Export Ruida RD (Experimental)..."), "win.export-rd"
+        )
+        import_export_group.append(
             _("Export Document..."), "win.export_document"
         )
         file_menu.append_section(None, import_export_group)
@@ -233,6 +236,16 @@ class MainMenu(Gio.Menu):
 
         job_group = Gio.Menu()
         job_group.append(_("Send Job"), "win.machine-send")
+        job_group.append(
+            _("Upload Ruida RD (Experimental)..."), "win.machine-upload-rd"
+        )
+        job_group.append(
+            _("Recover Ruida Upload..."), "win.machine-recover-rd"
+        )
+        job_group.append(
+            _("Disconnect Ruida..."), "win.machine-disconnect-ruida"
+        )
+        job_group.append(_("Reconnect Ruida"), "win.machine-reconnect-ruida")
         job_group.append(_("Pause / Resume Job"), "win.machine-hold")
         job_group.append(_("Cancel Job"), "win.machine-cancel")
         job_group.append(_("Clear Alarm"), "win.machine-clear-alarm")

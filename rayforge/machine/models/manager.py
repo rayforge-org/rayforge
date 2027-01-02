@@ -25,6 +25,7 @@ from ..driver.driver import (
     DriverSetupError,
     ResourceBusyError,
 )
+from ..driver.ruidarpa.rd_upload_guard import upload_guard
 from .controller import MachineController
 from .machine import Machine
 
@@ -40,6 +41,7 @@ class MachineManager:
         self.machine_added = Signal()
         self.machine_removed = Signal()
         self.machine_updated = Signal()
+        self.machine_switch_blocked = Signal()
         self.load()
 
     def initialize_connections(self):
@@ -165,6 +167,12 @@ class MachineManager:
 
         if old_machine and old_machine.id == new_machine.id:
             return  # No change
+
+        # Switching disconnects the old machine, which would abort an upload.
+        if upload_guard.upload_active():
+            logger.warning("Not switching machines during a Ruida upload")
+            self.machine_switch_blocked.send(self)
+            return
 
         logger.info(f"Switching active machine to '{new_machine.name}'")
 

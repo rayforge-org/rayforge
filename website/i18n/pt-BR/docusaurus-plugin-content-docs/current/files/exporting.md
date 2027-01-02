@@ -1,5 +1,39 @@
 # Exportando do Rayforge
 
+## Exportar arquivos RD Ruida
+
+Selecione uma máquina Ruida RPA e escolha **Arquivo → Export Ruida RD (Experimental)...**. O arquivo
+usa as configurações da máquina selecionada; nenhuma conexão ou envio ao controlador é realizado.
+
+A exportação é experimental e não foi verificada em um controlador. Confira o trabalho e as
+configurações da máquina e siga as instruções de segurança do fabricante. A exportação não corrige o
+erro “XY Frame over size”.
+
+## Enviar arquivos RD Ruida (experimental)
+
+Conecte uma máquina Ruida RPA diretamente por UDP e desconecte as demais máquinas Ruida. Escolha
+**Machine → Upload Ruida RD (Experimental)...**, selecione um arquivo `.rd` local e informe um nome
+de controlador não utilizado com 1 a 9 caracteres ASCII imprimíveis. Confira a máquina, o IP, o
+estado ocioso do controlador e as proteções contra movimento e emissão aprovadas pelo fabricante.
+
+Para desconectar cada outra máquina, selecione-a e escolha **Machine → Disconnect Ruida...** somente
+quando estiver ociosa. Para reconectá-la depois, selecione-a e escolha **Machine → Reconnect
+Ruida**.
+
+O recurso não foi verificado em um controlador. Mesmo sem enviar um comando explícito de início, a
+máquina pode iniciar inesperadamente ou sobrescrever um arquivo. Um envio iniciado não pode ser
+cancelado com segurança e não corrige erros de tamanho do quadro. Verifique o controlador antes de
+iniciar manualmente.
+
+Após um envio interrompido ou incerto, o Rayforge bloqueia conexões Ruida. Proteja o laser e
+inspecione o controlador, os trabalhos na fila e os arquivos. Somente quando estiver seguro e
+ocioso, escolha **Machine → Recover Ruida Upload...** e confirme. Se não for possível desconectar
+uma sessão, reinicie o Rayforge. O bloqueio se aplica apenas a processos Rayforge com o mesmo
+diretório de configuração, não a outros programas.
+
+Este ambiente de desenvolvimento requer a cópia modificada de `ruida-pa` instalada no Rayforge. As
+versões empacotadas ainda não incluem a implementação de envio.
+
 O Rayforge suporta várias opções de exportação para diferentes propósitos:
 
 - **G-code** - Saída de controle da máquina para executar trabalhos
